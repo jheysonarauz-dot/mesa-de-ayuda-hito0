@@ -1,0 +1,272 @@
+@page "/tecnicos"
+@rendermode InteractiveServer
+@inject TecnicoServicio Servicio
+
+<PageTitle>Técnicos — Mesa de Ayuda</PageTitle>
+
+<header class="encabezado">
+    <h1>Técnicos</h1>
+    <a class="btn" href="/">Volver a tickets</a>
+</header>
+
+@if (_mensaje is not null)
+{
+    <div class="alerta @ClaseAlerta(_mensaje.Tipo)" role="alert">
+        <strong>@_mensaje.Titulo</strong>
+        @if (_mensaje.Detalles.Count > 0)
+        {
+            <ul>
+                @foreach (var detalle in _mensaje.Detalles)
+                {
+                    <li>@detalle</li>
+                }
+            </ul>
+        }
+        <button class="alerta-cerrar" @onclick="OcultarMensaje" aria-label="Cerrar aviso">×</button>
+    </div>
+}
+
+<section class="filtros">
+    <label>
+        Nombre
+        <input type="text"
+               @bind="_nuevoNombre"
+               @bind:event="oninput"
+               maxlength="@Tecnico.LongitudMaximaNombre"
+               placeholder="Ej. Carlos Mendoza" />
+    </label>
+    <label>
+        Especialidad
+        <input type="text"
+               @bind="_nuevaEspecialidad"
+               @bind:event="oninput"
+               maxlength="@Tecnico.LongitudMaximaEspecialidad"
+               placeholder="Ej. Redes / Soporte" />
+    </label>
+    <button class="btn btn-primario" @onclick="RegistrarAsync" disabled="@_ocupado">
+        + Registrar técnico
+    </button>
+</section>
+
+@if (_editandoId is not null)
+{
+    <section class="filtros">
+        <label>
+            Nombre (ID @_editandoId)
+            <input type="text"
+                   @bind="_nombreEdicion"
+                   @bind:event="oninput"
+                   maxlength="@Tecnico.LongitudMaximaNombre" />
+        </label>
+        <label>
+            Especialidad
+            <input type="text"
+                   @bind="_especialidadEdicion"
+                   @bind:event="oninput"
+                   maxlength="@Tecnico.LongitudMaximaEspecialidad" />
+        </label>
+        <button class="btn btn-primario" @onclick="GuardarEdicionAsync" disabled="@_ocupado">
+            Guardar cambios
+        </button>
+        <button class="btn" @onclick="CancelarEdicion" disabled="@_ocupado">
+            Cancelar
+        </button>
+    </section>
+}
+
+<section class="filtros">
+    <label>
+        Vista
+        <select @bind="_vistaFiltro" @bind:after="CargarTecnicosAsync">
+            <option value="todos">Todos</option>
+            <option value="activos">Solo activos</option>
+            <option value="sin-tickets">Sin tickets asignados</option>
+        </select>
+    </label>
+</section>
+
+@if (_tecnicos.Count == 0)
+{
+    <p class="nota">No hay técnicos para mostrar con el filtro seleccionado.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Especialidad</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var tecnico in _tecnicos)
+            {
+                <tr>
+                    <td>@tecnico.Id</td>
+                    <td>@tecnico.Nombre</td>
+                    <td>@tecnico.Especialidad</td>
+                    <td>@(tecnico.Activo ? "Activo" : "Inactivo")</td>
+                    <td>
+                        <button class="btn" @onclick="() => IniciarEdicion(tecnico)" disabled="@_ocupado">
+                            Editar
+                        </button>
+                        <button class="btn" @onclick="() => CambiarEstadoAsync(tecnico)" disabled="@_ocupado">
+                            @(tecnico.Activo ? "Desactivar" : "Activar")
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<Tecnico> _tecnicos = Array.Empty<Tecnico>();
+    private string _nuevoNombre = string.Empty;
+    private string _nuevaEspecialidad = string.Empty;
+    private string _vistaFiltro = "todos";
+
+    private int? _editandoId;
+    private string _nombreEdicion = string.Empty;
+    private string _especialidadEdicion = string.Empty;
+
+    private bool _ocupado;
+    private AvisoUi? _mensaje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarTecnicosAsync();
+    }
+
+    private async Task CargarTecnicosAsync()
+    {
+        var resultado = _vistaFiltro switch
+        {
+            "activos" => await Servicio.ListarAsync(soloActivos: true),
+            "sin-tickets" => await Servicio.ListarSinTicketsAsync(),
+            _ => await Servicio.ListarAsync(soloActivos: false)
+        };
+
+        if (resultado.EsExito && resultado.Valor is not null)
+        {
+            _tecnicos = resultado.Valor;
+        }
+        else
+        {
+            MostrarResultadoError(resultado.Tipo, resultado.Mensaje, resultado.Errores);
+        }
+    }
+
+    private async Task RegistrarAsync()
+    {
+        _ocupado = true;
+        OcultarMensaje();
+        try
+        {
+            var resultado = await Servicio.RegistrarAsync(_nuevoNombre, _nuevaEspecialidad, activo: true);
+            if (resultado.EsExito)
+            {
+                _nuevoNombre = string.Empty;
+                _nuevaEspecialidad = string.Empty;
+                _mensaje = new AvisoUi(TipoResultado.Exito, string.IsNullOrWhiteSpace(resultado.Mensaje) ? "Técnico registrado." : resultado.Mensaje);
+                await CargarTecnicosAsync();
+            }
+            else
+            {
+                MostrarResultadoError(resultado.Tipo, resultado.Mensaje, resultado.Errores);
+            }
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private void IniciarEdicion(Tecnico tecnico)
+    {
+        OcultarMensaje();
+        _editandoId = tecnico.Id;
+        _nombreEdicion = tecnico.Nombre;
+        _especialidadEdicion = tecnico.Especialidad;
+    }
+
+    private void CancelarEdicion()
+    {
+        _editandoId = null;
+        _nombreEdicion = string.Empty;
+        _especialidadEdicion = string.Empty;
+    }
+
+    private async Task GuardarEdicionAsync()
+    {
+        if (_editandoId is null) return;
+
+        _ocupado = true;
+        OcultarMensaje();
+        try
+        {
+            var resultado = await Servicio.ActualizarAsync(_editandoId.Value, _nombreEdicion, _especialidadEdicion);
+            if (resultado.EsExito)
+            {
+                _editandoId = null;
+                _nombreEdicion = string.Empty;
+                _especialidadEdicion = string.Empty;
+                _mensaje = new AvisoUi(TipoResultado.Exito, string.IsNullOrWhiteSpace(resultado.Mensaje) ? "Técnico actualizado." : resultado.Mensaje);
+                await CargarTecnicosAsync();
+            }
+            else
+            {
+                MostrarResultadoError(resultado.Tipo, resultado.Mensaje, resultado.Errores);
+            }
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private async Task CambiarEstadoAsync(Tecnico tecnico)
+    {
+        _ocupado = true;
+        OcultarMensaje();
+        try
+        {
+            var resultado = await Servicio.CambiarEstadoActivoAsync(tecnico.Id, !tecnico.Activo);
+            if (resultado.EsExito)
+            {
+                _mensaje = new AvisoUi(TipoResultado.Exito, string.IsNullOrWhiteSpace(resultado.Mensaje) ? "Estado actualizado." : resultado.Mensaje);
+                await CargarTecnicosAsync();
+            }
+            else
+            {
+                MostrarResultadoError(resultado.Tipo, resultado.Mensaje, resultado.Errores);
+            }
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private void MostrarResultadoError(TipoResultado tipo, string mensaje, IReadOnlyList<string> errores)
+    {
+        _mensaje = new AvisoUi(tipo, string.IsNullOrWhiteSpace(mensaje) ? "No se pudo completar la operación." : mensaje, errores);
+    }
+
+    private void OcultarMensaje() => _mensaje = null;
+
+    private static string ClaseAlerta(TipoResultado tipo) => tipo switch
+    {
+        TipoResultado.Exito => "alerta-exito",
+        TipoResultado.Invalido => "alerta-aviso",
+        _ => "alerta-error"
+    };
+
+    private sealed record AvisoUi(TipoResultado Tipo, string Titulo, IReadOnlyList<string>? Detalles = null)
+    {
+        public IReadOnlyList<string> Detalles { get; } = Detalles ?? Array.Empty<string>();
+    }
+}

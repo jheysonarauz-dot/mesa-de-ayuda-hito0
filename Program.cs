@@ -10,6 +10,12 @@ builder.Services.AddRazorComponents()
 builder.Services.AddScoped<ITicketRepositorio, TicketRepositorioMySql>();
 builder.Services.AddScoped<TicketServicio>();
 
+builder.Services.AddScoped<ICategoriaRepositorio, CategoriaRepositorioMySql>();
+builder.Services.AddScoped<CategoriaServicio>();
+
+builder.Services.AddScoped<ITecnicoRepositorio, TecnicoRepositorioMySql>();
+builder.Services.AddScoped<TecnicoServicio>();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

@@ -1,0 +1,201 @@
+@page "/categorias"
+@rendermode InteractiveServer
+@inject CategoriaServicio Servicio
+
+<PageTitle>Categorías — Mesa de Ayuda</PageTitle>
+
+<header class="encabezado">
+    <h1>Categorías</h1>
+    <a class="btn" href="/">Volver a tickets</a>
+</header>
+
+@if (_mensaje is not null)
+{
+    <div class="alerta @ClaseAlerta(_mensaje.Tipo)" role="alert">
+        <strong>@_mensaje.Titulo</strong>
+        @if (_mensaje.Detalles.Count > 0)
+        {
+            <ul>
+                @foreach (var detalle in _mensaje.Detalles)
+                {
+                    <li>@detalle</li>
+                }
+            </ul>
+        }
+        <button class="alerta-cerrar" @onclick="OcultarMensaje" aria-label="Cerrar aviso">×</button>
+    </div>
+}
+
+<section class="filtros">
+    <label>
+        Nueva categoría
+        <input type="text"
+               @bind="_nuevoNombre"
+               @bind:event="oninput"
+               maxlength="@Categoria.LongitudMaximaNombre"
+               placeholder="Ej. Redes y Laboratorio" />
+    </label>
+    <button class="btn btn-primario" @onclick="CrearAsync" disabled="@_ocupado">
+        + Agregar categoría
+    </button>
+</section>
+
+@if (_editandoId is not null)
+{
+    <section class="filtros">
+        <label>
+            Editar nombre (ID @_editandoId)
+            <input type="text"
+                   @bind="_nombreEdicion"
+                   @bind:event="oninput"
+                   maxlength="@Categoria.LongitudMaximaNombre" />
+        </label>
+        <button class="btn btn-primario" @onclick="GuardarEdicionAsync" disabled="@_ocupado">
+            Guardar nombre
+        </button>
+        <button class="btn" @onclick="CancelarEdicion" disabled="@_ocupado">
+            Cancelar
+        </button>
+    </section>
+}
+
+@if (_categorias.Count == 0)
+{
+    <p class="nota">No hay categorías registradas.</p>
+}
+else
+{
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var categoria in _categorias)
+            {
+                <tr>
+                    <td>@categoria.Id</td>
+                    <td>@categoria.Nombre</td>
+                    <td>
+                        <button class="btn" @onclick="() => IniciarEdicion(categoria)" disabled="@_ocupado">
+                            Renombrar
+                        </button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private IReadOnlyList<Categoria> _categorias = Array.Empty<Categoria>();
+    private string _nuevoNombre = string.Empty;
+    private int? _editandoId;
+    private string _nombreEdicion = string.Empty;
+    private bool _ocupado;
+    private AvisoUi? _mensaje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarCategoriasAsync();
+    }
+
+    private async Task CargarCategoriasAsync()
+    {
+        var resultado = await Servicio.ListarAsync();
+        if (resultado.EsExito && resultado.Valor is not null)
+        {
+            _categorias = resultado.Valor;
+        }
+        else
+        {
+            MostrarResultadoError(resultado.Tipo, resultado.Mensaje, resultado.Errores);
+        }
+    }
+
+    private async Task CrearAsync()
+    {
+        _ocupado = true;
+        OcultarMensaje();
+        try
+        {
+            var resultado = await Servicio.CrearAsync(_nuevoNombre);
+            if (resultado.EsExito)
+            {
+                _nuevoNombre = string.Empty;
+                _mensaje = new AvisoUi(TipoResultado.Exito, string.IsNullOrWhiteSpace(resultado.Mensaje) ? "Categoría creada." : resultado.Mensaje);
+                await CargarCategoriasAsync();
+            }
+            else
+            {
+                MostrarResultadoError(resultado.Tipo, resultado.Mensaje, resultado.Errores);
+            }
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private void IniciarEdicion(Categoria categoria)
+    {
+        OcultarMensaje();
+        _editandoId = categoria.Id;
+        _nombreEdicion = categoria.Nombre;
+    }
+
+    private void CancelarEdicion()
+    {
+        _editandoId = null;
+        _nombreEdicion = string.Empty;
+    }
+
+    private async Task GuardarEdicionAsync()
+    {
+        if (_editandoId is null) return;
+
+        _ocupado = true;
+        OcultarMensaje();
+        try
+        {
+            var resultado = await Servicio.RenombrarAsync(_editandoId.Value, _nombreEdicion);
+            if (resultado.EsExito)
+            {
+                _editandoId = null;
+                _nombreEdicion = string.Empty;
+                _mensaje = new AvisoUi(TipoResultado.Exito, string.IsNullOrWhiteSpace(resultado.Mensaje) ? "Categoría actualizada." : resultado.Mensaje);
+                await CargarCategoriasAsync();
+            }
+            else
+            {
+                MostrarResultadoError(resultado.Tipo, resultado.Mensaje, resultado.Errores);
+            }
+        }
+        finally
+        {
+            _ocupado = false;
+        }
+    }
+
+    private void MostrarResultadoError(TipoResultado tipo, string mensaje, IReadOnlyList<string> errores)
+    {
+        _mensaje = new AvisoUi(tipo, string.IsNullOrWhiteSpace(mensaje) ? "No se pudo completar la operación." : mensaje, errores);
+    }
+
+    private void OcultarMensaje() => _mensaje = null;
+
+    private static string ClaseAlerta(TipoResultado tipo) => tipo switch
+    {
+        TipoResultado.Exito => "alerta-exito",
+        TipoResultado.Invalido => "alerta-aviso",
+        _ => "alerta-error"
+    };
+
+    private sealed record AvisoUi(TipoResultado Tipo, string Titulo, IReadOnlyList<string>? Detalles = null)
+    {
+        public IReadOnlyList<string> Detalles { get; } = Detalles ?? Array.Empty<string>();
+    }
+}

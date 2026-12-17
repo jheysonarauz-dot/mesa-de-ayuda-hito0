@@ -17,7 +17,7 @@ public sealed class TicketFormModel
     [StringLength(Ticket.LongitudMaximaDescripcion, ErrorMessage = "La descripción no puede superar {1} caracteres.")]
     public string Descripcion { get; set; } = string.Empty;
 
-    [Range(1, int.MaxValue, ErrorMessage = "Seleccione un proyecto.")]
+    [Range(1, int.MaxValue, ErrorMessage = "Seleccione una categoría.")]
     public int ProyectoId { get; set; }
 
     [Required(ErrorMessage = "Seleccione una prioridad.")]

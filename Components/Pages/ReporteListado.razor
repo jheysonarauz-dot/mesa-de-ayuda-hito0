@@ -1,0 +1,33 @@
+@page "/reportes/listado-operativo"
+@rendermode InteractiveServer
+
+<PageTitle>Reporte de listado operativo | Mesa de Ayuda</PageTitle>
+
+<header class="encabezado">
+    <h1>Reporte de listado operativo de tickets</h1>
+    <a class="btn" href="/">Volver al listado</a>
+</header>
+
+<section class="panel">
+    <h2>Propósito</h2>
+    <p>
+        Consultar las solicitudes existentes y cuáles requieren seguimiento según los criterios seleccionados,
+        mostrando ID, título, categoría, técnico asignado, especialidad, prioridad, estado, fecha de creación
+        y fecha de cierre.
+    </p>
+</section>
+
+<section class="panel" role="status">
+    <h2>Reporte preparado, pendiente de la consulta de datos</h2>
+    <p>
+        El contrato <code>IReporteRepositorio</code> con <code>ListarTicketsAsync(FiltroReporte filtro)</code>,
+        el filtro común <code>FiltroReporte</code> (fechas desde/hasta, estado, categoría, técnico,
+        solo sin asignar y prioridad) y el servicio <code>ReporteServicio</code> ya están definidos.
+    </p>
+    <p class="nota">
+        Falta la implementación MySQL del repositorio de reportes y su registro en <code>Program.cs</code>.
+        Mientras esa dependencia compartida no exista, esta vista no puede inyectar el servicio ni mostrar
+        filtros o resultados: no se muestran datos simulados. Cuando se integre, incorporará el total de
+        coincidencias, el aviso de "sin resultados" y la impresión de los resultados actuales.
+    </p>
+</section>

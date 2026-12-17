@@ -1,0 +1,35 @@
+@page "/reportes/resumen-atencion"
+@rendermode InteractiveServer
+
+<PageTitle>Reporte de resumen por responsable y categoría | Mesa de Ayuda</PageTitle>
+
+<header class="encabezado">
+    <h1>Reporte de resumen de atención por responsable y categoría</h1>
+    <a class="btn" href="/">Volver al listado</a>
+</header>
+
+<section class="panel">
+    <h2>Propósito</h2>
+    <p>
+        Conocer cómo se distribuye la carga de trabajo y cuál es el estado de las solicitudes agrupadas
+        por responsable y por categoría, mostrando total de tickets, abiertos, en proceso y cerrados,
+        incluidos los técnicos sin tickets y los tickets sin asignar.
+    </p>
+</section>
+
+<section class="panel" role="status">
+    <h2>Reporte preparado, pendiente de la consulta de datos</h2>
+    <p>
+        El contrato <code>IReporteRepositorio</code> con
+        <code>ResumenPorTecnicoAsync(FiltroReporte filtro)</code> y
+        <code>ResumenPorCategoriaAsync(FiltroReporte filtro)</code>, los resúmenes
+        <code>ResumenTecnico</code> y <code>ResumenCategoria</code>, y el servicio
+        <code>ReporteServicio</code> ya están definidos.
+    </p>
+    <p class="nota">
+        Falta la implementación MySQL del repositorio de reportes y su registro en <code>Program.cs</code>.
+        Mientras esa dependencia compartida no exista, esta vista no puede inyectar el servicio ni mostrar
+        filtros o resúmenes: no se muestran datos simulados. Cuando se integre, incorporará las agrupaciones
+        con cantidades por estado, el aviso de "sin resultados" y la impresión de los resultados actuales.
+    </p>
+</section>

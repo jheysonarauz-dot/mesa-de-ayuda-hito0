@@ -276,7 +276,9 @@ FROM (
     UNION ALL
     SELECT 4, 'En proceso', 'Cerrado', '2026-11-11 13:06:00', 'Se aplicó la actualización y se comprobó el funcionamiento.'
     UNION ALL
-    SELECT 4, 'Cerrado', 'En proceso', '2026-12-06 06:57:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    SELECT 4, 'Cerrado', 'Abierto', '2026-12-06 06:57:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    UNION ALL
+    SELECT 4, 'Abierto', 'En proceso', '2026-12-06 07:27:00', 'Se retoma la atención del caso reabierto.'
     UNION ALL
     SELECT 7, 'Abierto', 'En proceso', '2026-11-22 10:44:00', 'Se recibió la información necesaria y se empieza el trabajo.'
     UNION ALL
@@ -286,7 +288,9 @@ FROM (
     UNION ALL
     SELECT 10, 'En proceso', 'Cerrado', '2026-11-14 17:35:00', 'El problema quedó resuelto y la persona usuaria confirmó la solución.'
     UNION ALL
-    SELECT 10, 'Cerrado', 'En proceso', '2026-11-16 20:41:00', 'La persona usuaria informa que la falla volvió a presentarse.'
+    SELECT 10, 'Cerrado', 'Abierto', '2026-11-16 20:41:00', 'La persona usuaria informa que la falla volvió a presentarse.'
+    UNION ALL
+    SELECT 10, 'Abierto', 'En proceso', '2026-11-16 21:11:00', 'Se retoma la atención del caso reabierto.'
     UNION ALL
     SELECT 10, 'En proceso', 'Cerrado', '2026-12-09 06:32:00', 'Se ajustó el procedimiento y se dejó documentado para casos similares.'
     UNION ALL
@@ -304,7 +308,9 @@ FROM (
     UNION ALL
     SELECT 18, 'En proceso', 'Cerrado', '2026-11-24 05:46:00', 'Se corrigió la configuración y se verificó con la persona usuaria.'
     UNION ALL
-    SELECT 18, 'Cerrado', 'En proceso', '2026-12-04 03:01:00', 'Se detectó que la solución aplicada fue parcial.'
+    SELECT 18, 'Cerrado', 'Abierto', '2026-12-04 03:01:00', 'Se detectó que la solución aplicada fue parcial.'
+    UNION ALL
+    SELECT 18, 'Abierto', 'En proceso', '2026-12-04 03:31:00', 'Se retoma la atención del caso reabierto.'
     UNION ALL
     SELECT 18, 'En proceso', 'Cerrado', '2026-12-10 13:06:00', 'Se corrigió la configuración y se verificó con la persona usuaria.'
     UNION ALL
@@ -312,7 +318,9 @@ FROM (
     UNION ALL
     SELECT 19, 'En proceso', 'Cerrado', '2026-12-08 05:29:00', 'Se corrigió la configuración y se verificó con la persona usuaria.'
     UNION ALL
-    SELECT 19, 'Cerrado', 'En proceso', '2026-12-11 21:40:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    SELECT 19, 'Cerrado', 'Abierto', '2026-12-11 21:40:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    UNION ALL
+    SELECT 19, 'Abierto', 'En proceso', '2026-12-11 22:10:00', 'Se retoma la atención del caso reabierto.'
     UNION ALL
     SELECT 23, 'Abierto', 'En proceso', '2026-11-05 16:48:00', 'Se recibió la información necesaria y se empieza el trabajo.'
     UNION ALL
@@ -346,7 +354,9 @@ FROM (
     UNION ALL
     SELECT 36, 'En proceso', 'Cerrado', '2026-11-27 21:36:00', 'El problema quedó resuelto y la persona usuaria confirmó la solución.'
     UNION ALL
-    SELECT 36, 'Cerrado', 'En proceso', '2026-12-05 09:45:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    SELECT 36, 'Cerrado', 'Abierto', '2026-12-05 09:45:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    UNION ALL
+    SELECT 36, 'Abierto', 'En proceso', '2026-12-05 10:15:00', 'Se retoma la atención del caso reabierto.'
     UNION ALL
     SELECT 36, 'En proceso', 'Cerrado', '2026-12-09 11:01:00', 'Se aplicó la actualización y se comprobó el funcionamiento.'
     UNION ALL
@@ -370,7 +380,9 @@ FROM (
     UNION ALL
     SELECT 46, 'En proceso', 'Cerrado', '2026-12-05 07:24:00', 'Se restableció el servicio y se realizaron pruebas satisfactorias.'
     UNION ALL
-    SELECT 46, 'Cerrado', 'En proceso', '2026-12-07 00:40:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    SELECT 46, 'Cerrado', 'Abierto', '2026-12-07 00:40:00', 'El problema persiste después del cierre; se requiere una nueva revisión.'
+    UNION ALL
+    SELECT 46, 'Abierto', 'En proceso', '2026-12-07 01:10:00', 'Se retoma la atención del caso reabierto.'
     UNION ALL
     SELECT 48, 'Abierto', 'En proceso', '2026-12-02 23:51:00', 'Se asigna prioridad de atención y se inicia la revisión.'
     UNION ALL

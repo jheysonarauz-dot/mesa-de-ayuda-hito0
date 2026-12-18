@@ -28,6 +28,25 @@ public interface ITicketRepositorio
     /// </summary>
     Task<bool> AplicarCambioEstadoAsync(CambioEstado cambio, string? notaResolucion, DateTime? fechaCierre);
 
+    /// <summary>
+    /// Cambia, asigna o retira (con null) el responsable de un ticket abierto o en proceso.
+    /// La condicion comprueba en la propia sentencia que el tecnico exista y este activo.
+    /// Devuelve false si el ticket no existe, esta cerrado o el tecnico no es valido.
+    /// </summary>
+    Task<bool> ActualizarAsignacionAsync(int ticketId, int? tecnicoId);
+
+    /// <summary>
+    /// Cierra el ticket solo si conserva el tecnico indicado y ese tecnico sigue activo.
+    /// Actualiza el estado y agrega el historial en una misma transaccion.
+    /// </summary>
+    Task<bool> AplicarCierreAsync(CambioEstado cambio, string notaResolucion, DateTime fechaCierre, int tecnicoId);
+
+    /// <summary>
+    /// Reabre el ticket y, en la misma transaccion, conserva o retira la asignacion.
+    /// Si el tecnico indicado ya no esta activo, la sentencia deja tecnico_id en NULL.
+    /// </summary>
+    Task<bool> AplicarReaperturaAsync(CambioEstado cambio, int? tecnicoId);
+
     /// <summary>Historial de cambios del ticket, en orden cronologico (solo lectura).</summary>
     Task<IReadOnlyList<CambioEstado>> ListarHistorialAsync(int ticketId);
 

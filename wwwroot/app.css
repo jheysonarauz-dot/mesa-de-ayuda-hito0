@@ -904,3 +904,91 @@ table tbody td {
     .panel:has(table) tr.seleccionada {
         background: rgba(109, 40, 217, 0.34) !important;
     }
+
+/* ===== RIEL LATERAL: reglas que faltaban en app.css ===== */
+.riel {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 20;
+    width: var(--riel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 1rem 0;
+    background: rgba(255, 255, 255, 0.92);
+    border-right: 1px solid var(--borde);
+    box-shadow: 0 0 32px rgba(11, 31, 77, 0.18);
+}
+
+.riel-marca {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 1rem;
+    border-radius: 14px;
+    background: var(--acento);
+    color: #fff;
+    font-size: 0.95rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.riel-enlace {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    color: var(--tinta-suave);
+    text-decoration: none;
+}
+
+    .riel-enlace:hover {
+        background: var(--acento-tinte);
+        color: var(--acento);
+    }
+
+    .riel-enlace.activo {
+        background: var(--acento);
+        color: #fff;
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+    }
+
+    .riel-enlace svg {
+        width: 24px;
+        height: 24px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+.contenido {
+    margin-left: var(--riel);
+}
+
+@media (max-width: 720px) {
+    .riel {
+        inset: auto 0 0 0;
+        width: auto;
+        height: var(--barra);
+        flex-direction: row;
+        justify-content: center;
+        gap: 1rem;
+        padding: 0 1rem;
+        border-right: 0;
+        border-top: 1px solid var(--borde);
+    }
+
+    .riel-marca {
+        display: none;
+    }
+
+    .contenido {
+        margin-left: 0;
+        padding-bottom: var(--barra);
+    }
+}

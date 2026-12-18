@@ -136,4 +136,5 @@ SELECT 'el resumen por tecnico mas los sin asignar suman el listado',
                                         + (SELECT COUNT(*) FROM lista WHERE tecnico_id IS NULL), 'OK', 'FALLA')
 UNION ALL
 SELECT 'todos los tickets tienen un estado que los reportes reconocen',
-       IF((SELECT COUNT(*) FROM tickets WHERE estado NOT IN ('Abierto', 'En proceso', 'Cerrado')) = 0, 'OK', 'FALLA');
+       IF((SELECT COUNT(*) FROM tickets WHERE estado IS NULL
+   OR estado NOT IN ('Abierto', 'En proceso', 'Cerrado')) = 0, 'OK', 'FALLA');

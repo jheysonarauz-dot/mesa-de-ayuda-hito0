@@ -1,15 +1,81 @@
+
 @inherits LayoutComponentBase
 
-<nav class="barra-navegacion" aria-label="Navegación principal">
-    <a href="/">Tickets</a>
-    <a href="/categorias">Categorías</a>
-    <a href="/tecnicos">Técnicos</a>
-    <a href="/reportes">Reportes</a>
-</nav>
+<div class="app-shell">
+    <aside class="sidebar">
+        <a class="brand" href="/" aria-label="Mesa de Ayuda - Inicio">
+            <span class="brand-mark">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 13a8 8 0 0 1 16 0v5a2 2 0 0 1-2 2h-2v-6h4" />
+                    <path d="M4 14H2v4a2 2 0 0 0 2 2h2v-6H4Z" />
+                    <path d="M9 20h6" />
+                </svg>
+            </span>
+            <span class="brand-copy">
+                <strong>Mesa de Ayuda</strong>
+                <small>Gestión de soporte</small>
+            </span>
+        </a>
 
-<main>
-    @Body
-</main>
+        <div class="sidebar-caption">MENÚ PRINCIPAL</div>
+
+        <nav class="sidebar-nav" aria-label="Navegación principal">
+            <NavLink href="/" Match="NavLinkMatch.All" class="nav-link">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <path d="M8 8h8M8 12h8M8 16h4" />
+                </svg>
+                <span>Tickets</span>
+            </NavLink>
+
+            <NavLink href="/categorias" class="nav-link">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6Z" />
+                    <path d="M3 9h18" />
+                </svg>
+                <span>Categorías</span>
+            </NavLink>
+
+            <NavLink href="/tecnicos" class="nav-link">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3" />
+                    <path d="M3 20v-2a6 6 0 0 1 12 0v2H3Z" />
+                    <path d="M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5V20h-3" />
+                </svg>
+                <span>Técnicos</span>
+            </NavLink>
+
+            <NavLink href="/reportes" class="nav-link">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 19V5M4 19h17" />
+                    <rect x="7" y="11" width="3" height="6" rx="1" />
+                    <rect x="13" y="7" width="3" height="10" rx="1" />
+                    <rect x="19" y="4" width="3" height="13" rx="1" />
+                </svg>
+                <span>Reportes</span>
+            </NavLink>
+        </nav>
+
+        <div class="sidebar-footer">
+            <span class="status-dot"></span>
+            <span>Sistema de atención</span>
+        </div>
+    </aside>
+
+    <div class="main-area">
+        <header class="topbar">
+            <div>
+                <span class="topbar-eyebrow">PLATAFORMA DE SOPORTE</span>
+                <span class="topbar-title">Centro de atención</span>
+            </div>
+            <span class="topbar-status">Mesa de Ayuda</span>
+        </header>
+
+        <main class="content-area">
+            @Body
+        </main>
+    </div>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error inesperado.

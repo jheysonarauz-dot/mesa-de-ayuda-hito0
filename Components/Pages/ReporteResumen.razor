@@ -1,35 +1,482 @@
 @page "/reportes/resumen-atencion"
 @rendermode InteractiveServer
+@inject ReporteServicio Servicio
+@inject CategoriaServicio Categorias
+@inject TecnicoServicio Tecnicos
+@inject IJSRuntime JS
 
-<PageTitle>Reporte de resumen por responsable y categoría | Mesa de Ayuda</PageTitle>
+<PageTitle>Reporte de resumen de atención | Mesa de Ayuda</PageTitle>
 
 <header class="encabezado">
-    <h1>Reporte de resumen de atención por responsable y categoría</h1>
-    <a class="btn" href="/">Volver al listado</a>
+    <div>
+        <h1>Reporte de resumen de atención por responsable y categoría</h1>
+        <p class="nota">
+            Pregunta que responde: ¿cómo se distribuye la carga de atención entre los responsables y las
+            categorías, y en qué estado se encuentran las solicitudes?
+        </p>
+    </div>
+    <div class="acciones sin-impresion">
+        <a class="btn" href="/reportes">Todos los reportes</a>
+        <a class="btn" href="/">Volver a tickets</a>
+    </div>
 </header>
 
-<section class="panel">
-    <h2>Propósito</h2>
-    <p>
-        Conocer cómo se distribuye la carga de trabajo y cuál es el estado de las solicitudes agrupadas
-        por responsable y por categoría, mostrando total de tickets, abiertos, en proceso y cerrados,
-        incluidos los técnicos sin tickets y los tickets sin asignar.
+@if (_errorOpciones is not null)
+{
+    <div class="alerta alerta-error" role="alert">
+        <strong>No se pudieron cargar todas las opciones de filtro.</strong>
+        <p>@_errorOpciones</p>
+    </div>
+}
+
+<section class="panel sin-impresion" aria-label="Filtros del reporte">
+    <h2>Filtros del reporte</h2>
+    <p class="nota">
+        Ambos resúmenes usan los mismos criterios para que las cantidades sean comparables. El límite «Hasta» incluye el día completo.
     </p>
+    <div class="filtros">
+        <label>
+            Desde
+            <input type="date" @bind="_desde" @bind:format="yyyy-MM-dd" />
+        </label>
+        <label>
+            Hasta
+            <input type="date" @bind="_hasta" @bind:format="yyyy-MM-dd" />
+        </label>
+        <label>
+            Estado
+            <select @bind="_estado">
+                <option value="">Todos</option>
+                <option value="Abierto">Abierto</option>
+                <option value="EnProceso">En proceso</option>
+                <option value="Cerrado">Cerrado</option>
+            </select>
+        </label>
+        <label>
+            Categoría
+            <select @bind="_categoriaSeleccionada">
+                <option value="0">Todas</option>
+                @foreach (var categoria in _categorias)
+                {
+                    <option value="@categoria.Id">@categoria.Nombre</option>
+                }
+            </select>
+        </label>
+        <label>
+            Técnico
+            <select @bind="_tecnicoSeleccionado">
+                <option value="">Todos</option>
+                <option value="sin">Sin asignar</option>
+                @foreach (var tecnico in _tecnicos)
+                {
+                    <option value="@tecnico.Id">@tecnico.Nombre @(tecnico.Activo ? "" : "(inactivo)")</option>
+                }
+            </select>
+        </label>
+        <label>
+            Prioridad
+            <select @bind="_prioridad">
+                <option value="">Todas</option>
+                <option value="Alta">Alta</option>
+                <option value="Media">Media</option>
+                <option value="Baja">Baja</option>
+            </select>
+        </label>
+    </div>
+    <div class="acciones">
+        <button type="button" class="btn btn-primario" @onclick="ConsultarAsync" disabled="@_cargando">Generar reporte</button>
+        <button type="button" class="btn" @onclick="LimpiarFiltrosAsync" disabled="@_cargando">Limpiar filtros</button>
+    </div>
 </section>
 
-<section class="panel" role="status">
-    <h2>Reporte preparado, pendiente de la consulta de datos</h2>
-    <p>
-        El contrato <code>IReporteRepositorio</code> con
-        <code>ResumenPorTecnicoAsync(FiltroReporte filtro)</code> y
-        <code>ResumenPorCategoriaAsync(FiltroReporte filtro)</code>, los resúmenes
-        <code>ResumenTecnico</code> y <code>ResumenCategoria</code>, y el servicio
-        <code>ReporteServicio</code> ya están definidos.
-    </p>
+@if (_erroresValidacion.Count > 0)
+{
+    <div class="alerta alerta-error" role="alert">
+        <strong>Revise los filtros ingresados.</strong>
+        <ul>
+            @foreach (var error in _erroresValidacion)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+@if (_error is not null)
+{
+    <div class="alerta alerta-error" role="alert">
+        <strong>No se pudo generar el reporte.</strong>
+        <p>@_error</p>
+        <button type="button" class="btn sin-impresion" @onclick="ConsultarAsync" disabled="@_cargando">Reintentar</button>
+    </div>
+}
+
+@if (_cargando)
+{
+    <p class="vacio">Cargando reporte…</p>
+}
+else if (_yaConsulto && _error is null && _erroresValidacion.Count == 0)
+{
+    <section class="panel" aria-label="Criterios aplicados">
+        <h2>Criterios aplicados</h2>
+        @if (CriteriosAplicados.Count == 0)
+        {
+            <p>Sin filtros aplicados: se incluyen todos los tickets y se conservan todos los grupos aunque no tengan tickets.</p>
+        }
+        else
+        {
+            <div class="filtros-activos">
+                @foreach (var criterio in CriteriosAplicados)
+                {
+                    <span class="etiqueta etiqueta-filtro">@criterio</span>
+                }
+            </div>
+        }
+        <p class="nota">Consulta ejecutada el @_fechaGeneracion.ToString("dd/MM/yyyy HH:mm").</p>
+    </section>
+
+    @if (TotalTickets == 0)
+    {
+        <div class="alerta alerta-info" role="status">
+            <strong>La consulta no produjo coincidencias.</strong>
+            <p>No hay tickets que cumplan los criterios aplicados. Los grupos se muestran en cero para conservar la referencia de responsables y categorías.</p>
+        </div>
+    }
+
+    <section class="tarjetas" aria-label="Resumen general del reporte">
+        <div class="tarjeta">
+            <span class="tarjeta-valor">@TotalTickets</span>
+            <span>Total de tickets</span>
+        </div>
+        <div class="tarjeta tarjeta-abierto">
+            <span class="tarjeta-valor">@TotalAbiertos</span>
+            <span>Abiertos</span>
+        </div>
+        <div class="tarjeta tarjeta-proceso">
+            <span class="tarjeta-valor">@TotalEnProceso</span>
+            <span>En proceso</span>
+        </div>
+        <div class="tarjeta tarjeta-cerrado">
+            <span class="tarjeta-valor">@TotalCerrados</span>
+            <span>Cerrados</span>
+        </div>
+        <div class="tarjeta">
+            <span class="tarjeta-valor">@TotalSinAsignar</span>
+            <span>Sin asignar</span>
+        </div>
+        <div class="tarjeta">
+            <span class="tarjeta-valor">@TotalAsignado</span>
+            <span>Asignados a responsables</span>
+        </div>
+    </section>
     <p class="nota">
-        Falta la implementación MySQL del repositorio de reportes y su registro en <code>Program.cs</code>.
-        Mientras esa dependencia compartida no exista, esta vista no puede inyectar el servicio ni mostrar
-        filtros o resúmenes: no se muestran datos simulados. Cuando se integre, incorporará las agrupaciones
-        con cantidades por estado, el aviso de "sin resultados" y la impresión de los resultados actuales.
+        Los totales generales se obtienen de las categorías e incluyen todos los tickets seleccionados.
+        Los tickets sin asignar no pertenecen a ningún responsable: se muestran en el resumen por categoría.
+        La suma por responsable considera solo tickets con responsable asignado.
+        @(TotalAsignado + TotalSinAsignar == TotalTickets ? "Las cantidades son coherentes con el total general." : "Advertencia: la suma de asignados y sin asignar no coincide con el total general.")
     </p>
-</section>
+
+    <section class="panel" aria-label="Resumen por responsable">
+        <div class="reporte-encabezado">
+            <h2>Resumen por responsable</h2>
+            <button type="button" class="btn btn-primario sin-impresion" @onclick="ImprimirAsync">Imprimir / Guardar como PDF</button>
+        </div>
+        <p class="nota">
+            Incluye a todos los responsables registrados, activos e inactivos, aunque no tengan tickets en el periodo filtrado.
+        </p>
+        @if (_resumenTecnicos.Count == 0)
+        {
+            <p class="vacio">No hay responsables registrados para mostrar.</p>
+        }
+        else
+        {
+            <table class="tabla-reporte">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Técnico</th>
+                        <th>Especialidad</th>
+                        <th>Condición</th>
+                        <th>Total</th>
+                        <th>Abiertos</th>
+                        <th>En proceso</th>
+                        <th>Cerrados</th>
+                        <th>Observación</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var tecnico in _resumenTecnicos)
+                    {
+                        <tr>
+                            <td>@tecnico.TecnicoId</td>
+                            <td>@tecnico.Nombre</td>
+                            <td>@tecnico.Especialidad</td>
+                            <td>@(tecnico.Activo ? "Activo" : "Inactivo")</td>
+                            <td>@tecnico.Total</td>
+                            <td>@tecnico.Abiertos</td>
+                            <td>@tecnico.EnProceso</td>
+                            <td>@tecnico.Cerrados</td>
+                            <td>@(tecnico.SinTickets ? "Sin tickets en el periodo" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4">Total general (tickets asignados)</td>
+                        <td>@TotalAsignado</td>
+                        <td>@TotalAsignadoAbiertos</td>
+                        <td>@TotalAsignadoEnProceso</td>
+                        <td>@TotalAsignadoCerrados</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+            </table>
+        }
+    </section>
+
+    <section class="panel" aria-label="Resumen por categoría">
+        <h2>Resumen por categoría</h2>
+        <p class="nota">
+            Incluye todas las categorías registradas, aunque no tengan tickets, y contabiliza los tickets sin asignar.
+        </p>
+        @if (_resumenCategorias.Count == 0)
+        {
+            <p class="vacio">No hay categorías registradas para mostrar.</p>
+        }
+        else
+        {
+            <table class="tabla-reporte">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Categoría</th>
+                        <th>Total</th>
+                        <th>Abiertos</th>
+                        <th>En proceso</th>
+                        <th>Cerrados</th>
+                        <th>Sin asignar</th>
+                        <th>Asignados</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var categoria in _resumenCategorias)
+                    {
+                        <tr>
+                            <td>@categoria.CategoriaId</td>
+                            <td>@categoria.Categoria</td>
+                            <td>@categoria.Total</td>
+                            <td>@categoria.Abiertos</td>
+                            <td>@categoria.EnProceso</td>
+                            <td>@categoria.Cerrados</td>
+                            <td>@categoria.SinAsignar</td>
+                            <td>@(categoria.Total - categoria.SinAsignar)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="2">Total general</td>
+                        <td>@TotalTickets</td>
+                        <td>@TotalAbiertos</td>
+                        <td>@TotalEnProceso</td>
+                        <td>@TotalCerrados</td>
+                        <td>@TotalSinAsignar</td>
+                        <td>@(TotalTickets - TotalSinAsignar)</td>
+                    </tr>
+                </tfoot>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<Categoria> _categorias = Array.Empty<Categoria>();
+    private IReadOnlyList<Tecnico> _tecnicos = Array.Empty<Tecnico>();
+    private List<ResumenTecnico> _resumenTecnicos = new();
+    private List<ResumenCategoria> _resumenCategorias = new();
+
+    private DateTime? _desde;
+    private DateTime? _hasta;
+    private string _estado = string.Empty;
+    private int _categoriaSeleccionada;
+    private string _tecnicoSeleccionado = string.Empty;
+    private string _prioridad = string.Empty;
+
+    private FiltroReporte _filtroAplicado = new();
+    private DateTime _fechaGeneracion;
+
+    private bool _cargando = true;
+    private bool _yaConsulto;
+    private string? _errorOpciones;
+    private string? _error;
+    private IReadOnlyList<string> _erroresValidacion = Array.Empty<string>();
+
+    private int TotalTickets => _resumenCategorias.Sum(c => c.Total);
+    private int TotalAbiertos => _resumenCategorias.Sum(c => c.Abiertos);
+    private int TotalEnProceso => _resumenCategorias.Sum(c => c.EnProceso);
+    private int TotalCerrados => _resumenCategorias.Sum(c => c.Cerrados);
+    private int TotalSinAsignar => _resumenCategorias.Sum(c => c.SinAsignar);
+
+    private int TotalAsignado => _resumenTecnicos.Sum(t => t.Total);
+    private int TotalAsignadoAbiertos => _resumenTecnicos.Sum(t => t.Abiertos);
+    private int TotalAsignadoEnProceso => _resumenTecnicos.Sum(t => t.EnProceso);
+    private int TotalAsignadoCerrados => _resumenTecnicos.Sum(t => t.Cerrados);
+
+    private IReadOnlyList<string> CriteriosAplicados
+    {
+        get
+        {
+            var criterios = new List<string>();
+            if (_filtroAplicado.Desde.HasValue)
+                criterios.Add($"Desde: {_filtroAplicado.Desde.Value:dd/MM/yyyy}");
+            if (_filtroAplicado.Hasta.HasValue)
+                criterios.Add($"Hasta: {_filtroAplicado.Hasta.Value:dd/MM/yyyy}");
+            if (_filtroAplicado.Estado.HasValue)
+                criterios.Add($"Estado: {ReglasEstado.AEtiqueta(_filtroAplicado.Estado.Value)}");
+            if (_filtroAplicado.CategoriaId.HasValue)
+                criterios.Add($"Categoría: {NombreCategoria(_filtroAplicado.CategoriaId.Value)}");
+            if (_filtroAplicado.SoloSinAsignar)
+                criterios.Add("Técnico: Sin asignar");
+            else if (_filtroAplicado.TecnicoId.HasValue)
+                criterios.Add($"Técnico: {NombreTecnico(_filtroAplicado.TecnicoId.Value)}");
+            if (!string.IsNullOrWhiteSpace(_filtroAplicado.Prioridad))
+                criterios.Add($"Prioridad: {_filtroAplicado.Prioridad}");
+            return criterios;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarOpcionesAsync();
+        await ConsultarAsync();
+    }
+
+    private async Task CargarOpcionesAsync()
+    {
+        var errores = new List<string>();
+
+        var resultadoCategorias = await Categorias.ListarAsync();
+        if (resultadoCategorias.EsExito && resultadoCategorias.Valor is not null)
+            _categorias = resultadoCategorias.Valor;
+        else
+            errores.Add($"Categorías: {resultadoCategorias.Mensaje}");
+
+        var resultadoTecnicos = await Tecnicos.ListarAsync(false);
+        if (resultadoTecnicos.EsExito && resultadoTecnicos.Valor is not null)
+            _tecnicos = resultadoTecnicos.Valor;
+        else
+            errores.Add($"Técnicos: {resultadoTecnicos.Mensaje}");
+
+        _errorOpciones = errores.Count > 0 ? string.Join(" ", errores) : null;
+    }
+
+    private FiltroReporte ConstruirFiltro()
+    {
+        EstadoTicket? estado = _estado switch
+        {
+            "Abierto" => EstadoTicket.Abierto,
+            "EnProceso" => EstadoTicket.EnProceso,
+            "Cerrado" => EstadoTicket.Cerrado,
+            _ => null
+        };
+
+        int? categoriaId = _categoriaSeleccionada > 0 ? _categoriaSeleccionada : null;
+
+        bool soloSinAsignar = _tecnicoSeleccionado == "sin";
+        int? tecnicoId = soloSinAsignar
+            ? null
+            : int.TryParse(_tecnicoSeleccionado, out int id) ? id : null;
+
+        return new FiltroReporte(
+            Desde: _desde,
+            Hasta: _hasta,
+            Estado: estado,
+            CategoriaId: categoriaId,
+            TecnicoId: tecnicoId,
+            SoloSinAsignar: soloSinAsignar,
+            Prioridad: string.IsNullOrWhiteSpace(_prioridad) ? null : _prioridad);
+    }
+
+    private async Task ConsultarAsync()
+    {
+        var filtro = ConstruirFiltro();
+        _erroresValidacion = filtro.Validar();
+        if (_erroresValidacion.Count > 0)
+        {
+            _error = null;
+            return;
+        }
+
+        _cargando = true;
+        _error = null;
+
+        var resultadoTecnicos = await Servicio.ResumenPorTecnicoAsync(filtro);
+        var resultadoCategorias = await Servicio.ResumenPorCategoriaAsync(filtro);
+        _cargando = false;
+
+        if (resultadoTecnicos.Tipo == TipoResultado.Invalido)
+        {
+            _erroresValidacion = resultadoTecnicos.Errores;
+            return;
+        }
+
+        if (resultadoCategorias.Tipo == TipoResultado.Invalido)
+        {
+            _erroresValidacion = resultadoCategorias.Errores;
+            return;
+        }
+
+        if (!resultadoTecnicos.EsExito || resultadoTecnicos.Valor is null)
+        {
+            _error = resultadoTecnicos.Mensaje;
+            return;
+        }
+
+        if (!resultadoCategorias.EsExito || resultadoCategorias.Valor is null)
+        {
+            _error = resultadoCategorias.Mensaje;
+            return;
+        }
+
+        _resumenTecnicos = resultadoTecnicos.Valor.ToList();
+        _resumenCategorias = resultadoCategorias.Valor.ToList();
+        _filtroAplicado = filtro.Normalizar();
+        _fechaGeneracion = DateTime.Now;
+        _yaConsulto = true;
+    }
+
+    private async Task LimpiarFiltrosAsync()
+    {
+        _desde = null;
+        _hasta = null;
+        _estado = string.Empty;
+        _categoriaSeleccionada = 0;
+        _tecnicoSeleccionado = string.Empty;
+        _prioridad = string.Empty;
+        _erroresValidacion = Array.Empty<string>();
+        await ConsultarAsync();
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("window.print");
+        }
+        catch (JSException)
+        {
+            _error = "No se pudo abrir el diálogo de impresión del navegador.";
+        }
+    }
+
+    private string NombreCategoria(int id) =>
+        _categorias.FirstOrDefault(c => c.Id == id)?.Nombre ?? $"#{id}";
+
+    private string NombreTecnico(int id)
+    {
+        var tecnico = _tecnicos.FirstOrDefault(t => t.Id == id);
+        if (tecnico is null)
+            return $"#{id}";
+        return tecnico.Activo ? tecnico.Nombre : $"{tecnico.Nombre} (inactivo)";
+    }
+}

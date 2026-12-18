@@ -1,0 +1,53 @@
+@page "/reportes"
+@rendermode InteractiveServer
+
+<PageTitle>Reportes | Mesa de Ayuda</PageTitle>
+
+<header class="encabezado">
+    <h1>Reportes de seguimiento</h1>
+    <a class="btn" href="/">Volver a tickets</a>
+</header>
+
+<p class="nota">
+    Los dos reportes responden preguntas distintas y se calculan desde los datos persistidos en MySQL.
+    Ambos permiten aplicar filtros, muestran el criterio aplicado, distinguen una consulta sin coincidencias de un error
+    y pueden imprimirse o guardarse como PDF desde la impresión del navegador.
+</p>
+
+<div class="rejilla">
+    <section class="panel">
+        <h2>1. Listado operativo de tickets</h2>
+        <p>
+            <strong>Pregunta:</strong> ¿qué solicitudes existen y cuáles requieren seguimiento según su estado,
+            prioridad, responsable, categoría o periodo?
+        </p>
+        <p>
+            <strong>Uso:</strong> responsable de la mesa de ayuda para priorizar la atención diaria, localizar
+            solicitudes pendientes y detectar tickets sin asignar.
+        </p>
+        <p>
+            <strong>Cálculos:</strong> total de coincidencias, cantidades por estado (Abierto, En proceso y Cerrado),
+            pendientes de resolución (Abierto + En proceso) y tickets sin asignar, calculados sobre las coincidencias
+            del filtro aplicado.
+        </p>
+        <a class="btn btn-primario" href="/reportes/listado-operativo">Abrir reporte de listado operativo</a>
+    </section>
+
+    <section class="panel">
+        <h2>2. Resumen de atención por responsable y categoría</h2>
+        <p>
+            <strong>Pregunta:</strong> ¿cómo se distribuye la carga de atención entre los responsables y las
+            categorías, y en qué estado se encuentran las solicitudes?
+        </p>
+        <p>
+            <strong>Uso:</strong> coordinación de la mesa de ayuda para revisar la carga por responsable,
+            detectar categorías con tickets pendientes o sin asignar y decidir reasignaciones.
+        </p>
+        <p>
+            <strong>Cálculos:</strong> cantidades por estado agrupadas por responsable y por categoría, con totales
+            generales. Incluye responsables sin tickets y categorías sin tickets; los tickets sin asignar se reflejan
+            en el resumen por categoría.
+        </p>
+        <a class="btn btn-primario" href="/reportes/resumen-atencion">Abrir reporte de resumen de atención</a>
+    </section>
+</div>

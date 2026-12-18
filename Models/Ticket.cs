@@ -21,6 +21,7 @@ public sealed class Ticket
     public int? TecnicoId { get; private set; }
     public string? TecnicoNombre { get; private set; }
     public string? TecnicoEspecialidad { get; private set; }
+    public bool? TecnicoActivo { get; private set; }
     public string Prioridad { get; private set; } = string.Empty;
     public EstadoTicket Estado { get; private set; } = EstadoTicket.Abierto;
     public DateTime FechaCreacion { get; private set; }
@@ -86,7 +87,7 @@ public sealed class Ticket
     public static Ticket Reconstruir(int id, string titulo, string descripcion, int proyectoId, string proyectoNombre,
         string prioridad, EstadoTicket estado, DateTime fechaCreacion, string? notaResolucion,
         int? tecnicoId = null, string? tecnicoNombre = null, string? tecnicoEspecialidad = null,
-        DateTime? fechaCierre = null)
+        DateTime? fechaCierre = null, bool? tecnicoActivo = null)
     {
         return new Ticket
         {
@@ -98,12 +99,52 @@ public sealed class Ticket
             TecnicoId = tecnicoId,
             TecnicoNombre = tecnicoNombre,
             TecnicoEspecialidad = tecnicoEspecialidad,
+            TecnicoActivo = tecnicoActivo,
             Prioridad = prioridad,
             Estado = estado,
             FechaCreacion = fechaCreacion,
             FechaCierre = fechaCierre,
             NotaResolucion = notaResolucion
         };
+    }
+
+    /// <summary>
+    /// Asigna un tecnico activo al ticket. El servicio comprueba en la base que el
+    /// tecnico exista y este activo antes de llamar a este metodo.
+    /// </summary>
+    public void AsignarTecnico(int tecnicoId, string? nombre, string? especialidad)
+    {
+        if (Estado == EstadoTicket.Cerrado)
+            throw new InvalidOperationException("El ticket está cerrado. Primero debe reabrirlo para cambiar la asignación.");
+
+        if (tecnicoId <= 0)
+            throw new ArgumentException("El técnico seleccionado no es válido.", nameof(tecnicoId));
+
+        if (string.IsNullOrWhiteSpace(nombre))
+            throw new ArgumentException("El nombre del técnico no puede estar vacío.", nameof(nombre));
+
+        if (string.IsNullOrWhiteSpace(especialidad))
+            throw new ArgumentException("La especialidad del técnico no puede estar vacía.", nameof(especialidad));
+
+        TecnicoId = tecnicoId;
+        TecnicoNombre = nombre.Trim();
+        TecnicoEspecialidad = especialidad.Trim();
+        TecnicoActivo = true;
+    }
+
+    /// <summary>
+    /// Retira al responsable actual. Se usa al reabrir un ticket cuyo tecnico ya no
+    /// existe o esta inactivo; no borra historial ni comentarios.
+    /// </summary>
+    public void RetirarTecnico()
+    {
+        if (Estado == EstadoTicket.Cerrado)
+            throw new InvalidOperationException("El ticket está cerrado. Primero debe reabrirlo para retirar la asignación.");
+
+        TecnicoId = null;
+        TecnicoNombre = null;
+        TecnicoEspecialidad = null;
+        TecnicoActivo = null;
     }
 
     /// <summary>Modifica los datos editables. Un ticket cerrado no se puede editar.</summary>

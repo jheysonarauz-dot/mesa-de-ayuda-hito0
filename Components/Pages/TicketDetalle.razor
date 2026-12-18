@@ -67,6 +67,10 @@ else
                     @if (_ticket.TecnicoId.HasValue)
                     {
                         @($"{_ticket.TecnicoNombre} (#{_ticket.TecnicoId})")
+                        @if (_ticket.TecnicoActivo == false)
+                        {
+                            <span class="nota"> — inactivo</span>
+                        }
                     }
                     else
                     {
@@ -107,19 +111,26 @@ else
                 }
                 <button class="btn" @onclick="AbrirEdicionAsync"
                         disabled="@(_ticket.Estado == EstadoTicket.Cerrado || _procesando)">Editar</button>
+                <button class="btn" @onclick="PedirAsignacionAsync"
+                        disabled="@(_ticket.Estado == EstadoTicket.Cerrado || _procesando)">Asignar / cambiar técnico</button>
+                @if (_ticket.TecnicoId.HasValue)
+                {
+                    <button class="btn" @onclick="PedirRetirarAsignacion"
+                            disabled="@(_ticket.Estado == EstadoTicket.Cerrado || _procesando)">Retirar asignación</button>
+                }
                 @if (_ticket.Estado != EstadoTicket.Cerrado)
                 {
-                    <button class="btn" disabled title="El cierre está pendiente de la validación de técnico activo.">Cerrar ticket</button>
+                    <button class="btn" @onclick="PedirCerrar" disabled="@_procesando">Cerrar ticket</button>
                 }
                 <button class="btn btn-peligro" @onclick="PedirEliminar" disabled="@_procesando">Eliminar</button>
             </div>
             @if (_ticket.Estado == EstadoTicket.Cerrado)
             {
-                <p class="nota">Editar está deshabilitado: el ticket está cerrado y primero debe reabrirse.</p>
+                <p class="nota">Editar, cambiar la asignación y cerrar están deshabilitados: el ticket está cerrado y primero debe reabrirse.</p>
             }
             else
             {
-                <p class="nota">Cerrar ticket está deshabilitado: falta integrar la verificación de que el técnico asignado esté activo.</p>
+                <p class="nota">El cierre requiere un técnico activo asignado y una nota de resolución.</p>
             }
         </section>
 
@@ -131,6 +142,63 @@ else
                                   EsEdicion="true"
                                   OnGuardar="GuardarEdicionAsync"
                                   OnCancelar="CancelarEdicion" />
+            </section>
+        }
+
+        @if (_accion == AccionEstado.Asignar)
+        {
+            <section class="panel">
+                <h2>Asignar técnico al ticket #@_ticket.Id</h2>
+                @if (_tecnicosActivos.Count == 0)
+                {
+                    <p class="vacio">No hay técnicos activos disponibles para asignar.</p>
+                }
+                else
+                {
+                    <p class="nota">Solo se muestran técnicos activos. Si el responsable actual está activo se conserva hasta elegir otro.</p>
+                    <div class="campo">
+                        <label for="tecnico">Técnico</label>
+                        <select id="tecnico" @bind="_tecnicoAsignar" disabled="@_procesando">
+                            @foreach (var tecnico in _tecnicosActivos)
+                            {
+                                <option value="@tecnico.Id">@tecnico.Nombre — @tecnico.Especialidad</option>
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="acciones">
+                    <button class="btn btn-primario" @onclick="ConfirmarAsignacionAsync"
+                            disabled="@(_procesando || _tecnicosActivos.Count == 0)">Guardar asignación</button>
+                    <button class="btn" @onclick="CancelarAccion" disabled="@_procesando">Cancelar</button>
+                </div>
+            </section>
+        }
+
+        @if (_accion == AccionEstado.RetirarAsignacion)
+        {
+            <section class="panel">
+                <h2>Retirar asignación del ticket #@_ticket.Id</h2>
+                <p>El ticket quedará sin técnico responsable. El historial y los comentarios se conservan.</p>
+                <div class="acciones">
+                    <button class="btn btn-primario" @onclick="ConfirmarRetirarAsignacionAsync" disabled="@_procesando">Sí, retirar asignación</button>
+                    <button class="btn" @onclick="CancelarAccion" disabled="@_procesando">Cancelar</button>
+                </div>
+            </section>
+        }
+
+        @if (_accion == AccionEstado.Cerrar)
+        {
+            <section class="panel">
+                <h2>Cerrar ticket #@_ticket.Id</h2>
+                <p class="nota">El cierre requiere un técnico activo asignado y una explicación de resolución obligatoria.</p>
+                <div class="campo">
+                    <label for="nota-cierre">Explicación de resolución</label>
+                    <textarea id="nota-cierre" rows="3" @bind="_notaCierre" @bind:event="oninput" disabled="@_procesando"></textarea>
+                </div>
+                <div class="acciones">
+                    <button class="btn btn-primario" @onclick="ConfirmarCierreAsync" disabled="@_procesando">Confirmar cierre</button>
+                    <button class="btn" @onclick="CancelarAccion" disabled="@_procesando">Cancelar</button>
+                </div>
             </section>
         }
 
@@ -238,7 +306,7 @@ else
 
     private enum TipoMensaje { Exito, Info, Error }
     private sealed record Mensaje(TipoMensaje Tipo, string Titulo, IReadOnlyList<string> Detalles);
-    private enum AccionEstado { Ninguna, Iniciar, Reabrir, Eliminar }
+    private enum AccionEstado { Ninguna, Iniciar, Reabrir, Asignar, RetirarAsignacion, Cerrar, Eliminar }
 
     private Ticket? _ticket;
     private List<CambioEstado> _historial = new();
@@ -248,6 +316,9 @@ else
     private string _motivo = string.Empty;
     private string _nuevoComentario = string.Empty;
     private IReadOnlyList<Proyecto> _categorias = Array.Empty<Proyecto>();
+    private IReadOnlyList<Tecnico> _tecnicosActivos = Array.Empty<Tecnico>();
+    private string _tecnicoAsignar = string.Empty;
+    private string _notaCierre = string.Empty;
     private TicketFormModel _formulario = new();
     private bool _editando;
 
@@ -267,6 +338,8 @@ else
         _accion = AccionEstado.Ninguna;
         _motivo = string.Empty;
         _nuevoComentario = string.Empty;
+        _tecnicoAsignar = string.Empty;
+        _notaCierre = string.Empty;
         _editando = false;
         _formulario = new();
         await CargarAsync();
@@ -385,6 +458,134 @@ else
         _accion = AccionEstado.Reabrir;
     }
 
+    // ---- Asignacion de tecnico ----
+    private async Task PedirAsignacionAsync()
+    {
+        if (_ticket is null || _ticket.Estado == EstadoTicket.Cerrado || _procesando)
+            return;
+
+        _mensaje = null;
+        _editando = false;
+        var resultado = await Servicio.ListarTecnicosAsync(true);
+        if (!resultado.EsExito)
+        {
+            MostrarResultado(resultado);
+            return;
+        }
+
+        _tecnicosActivos = resultado.Valor!;
+        int? actual = _ticket.TecnicoId;
+        var seleccionado = actual.HasValue
+            ? _tecnicosActivos.FirstOrDefault(t => t.Id == actual.Value)
+            : null;
+        _tecnicoAsignar = (seleccionado ?? _tecnicosActivos.FirstOrDefault())?.Id.ToString() ?? string.Empty;
+        _accion = AccionEstado.Asignar;
+    }
+
+    private async Task ConfirmarAsignacionAsync()
+    {
+        if (_ticket is null || _procesando)
+            return;
+
+        if (!int.TryParse(_tecnicoAsignar, out int tecnicoId))
+        {
+            MostrarResultado(Resultado<int>.Invalido(new[] { "Seleccione un técnico activo." }));
+            return;
+        }
+
+        _mensaje = null;
+        _procesando = true;
+        var resultado = await Servicio.AsignarTecnicoAsync(_ticket.Id, tecnicoId);
+        _procesando = false;
+        MostrarResultado(resultado);
+
+        if (resultado.Tipo == TipoResultado.NoEncontrado)
+        {
+            _accion = AccionEstado.Ninguna;
+            _ticket = null;
+            return;
+        }
+
+        if (!resultado.EsExito)
+            return;   // el panel queda abierto para corregir la seleccion
+
+        _accion = AccionEstado.Ninguna;
+        await CargarAsync();
+    }
+
+    private void PedirRetirarAsignacion()
+    {
+        if (_ticket is null || _ticket.Estado == EstadoTicket.Cerrado || _procesando)
+            return;
+
+        _mensaje = null;
+        _editando = false;
+        _accion = AccionEstado.RetirarAsignacion;
+    }
+
+    private async Task ConfirmarRetirarAsignacionAsync()
+    {
+        if (_ticket is null || _procesando)
+            return;
+
+        _mensaje = null;
+        _procesando = true;
+        var resultado = await Servicio.AsignarTecnicoAsync(_ticket.Id, null);
+        _procesando = false;
+        MostrarResultado(resultado);
+
+        if (resultado.Tipo == TipoResultado.NoEncontrado)
+        {
+            _accion = AccionEstado.Ninguna;
+            _ticket = null;
+            return;
+        }
+
+        if (!resultado.EsExito)
+            return;
+
+        _accion = AccionEstado.Ninguna;
+        await CargarAsync();
+    }
+
+    // ---- Cierre ----
+    private void PedirCerrar()
+    {
+        if (_ticket is null || _ticket.Estado == EstadoTicket.Cerrado || _procesando)
+            return;
+
+        _mensaje = null;
+        _editando = false;
+        _notaCierre = string.Empty;
+        _accion = AccionEstado.Cerrar;
+    }
+
+    private async Task ConfirmarCierreAsync()
+    {
+        if (_ticket is null || _procesando)
+            return;
+
+        _mensaje = null;
+        _procesando = true;
+        var resultado = await Servicio.CerrarAsync(_ticket.Id, _notaCierre);
+        _procesando = false;
+        MostrarResultado(resultado);
+
+        if (resultado.Tipo == TipoResultado.NoEncontrado)
+        {
+            _accion = AccionEstado.Ninguna;
+            _ticket = null;
+            return;
+        }
+
+        if (!resultado.EsExito)
+            return;   // se conserva el panel para corregir la explicacion
+
+        _accion = AccionEstado.Ninguna;
+        _notaCierre = string.Empty;
+        await CargarAsync();
+    }
+
     private async Task ConfirmarAccionAsync()
     {
         if (_ticket is null || _procesando)
@@ -418,6 +619,7 @@ else
         bool eraEliminar = _accion == AccionEstado.Eliminar;
         _accion = AccionEstado.Ninguna;
         _motivo = string.Empty;
+        _notaCierre = string.Empty;
 
         if (eraEliminar)
             _mensaje = new Mensaje(TipoMensaje.Info, "Eliminación cancelada. El ticket se conservó sin cambios.", Array.Empty<string>());

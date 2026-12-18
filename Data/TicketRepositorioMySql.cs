@@ -14,6 +14,7 @@ public sealed class TicketRepositorioMySql : ITicketRepositorio
     private const string SeleccionTickets = @"
         SELECT t.id, t.titulo, t.descripcion, t.categoria_id, c.nombre AS categoria_nombre,
                t.tecnico_id, te.nombre AS tecnico_nombre, te.especialidad AS tecnico_especialidad,
+               te.activo AS tecnico_activo,
                t.prioridad, t.estado, t.fecha_creacion, t.fecha_cierre, t.nota_resolucion
         FROM tickets t
         INNER JOIN categorias c ON c.id = t.categoria_id
@@ -75,7 +76,8 @@ public sealed class TicketRepositorioMySql : ITicketRepositorio
             tecnicoId: LeerEnteroNulo(lector, "tecnico_id"),
             tecnicoNombre: LeerTextoNulo(lector, "tecnico_nombre"),
             tecnicoEspecialidad: LeerTextoNulo(lector, "tecnico_especialidad"),
-            fechaCierre: LeerFechaNula(lector, "fecha_cierre"));
+            fechaCierre: LeerFechaNula(lector, "fecha_cierre"),
+            tecnicoActivo: LeerBooleanoNulo(lector, "tecnico_activo"));
     }
 
     // El estado se guarda con el texto del esquema ("En proceso"), no con el nombre del enum.
@@ -109,6 +111,12 @@ public sealed class TicketRepositorioMySql : ITicketRepositorio
     {
         int posicion = lector.GetOrdinal(columna);
         return lector.IsDBNull(posicion) ? null : lector.GetDateTime(posicion);
+    }
+
+    private static bool? LeerBooleanoNulo(MySqlDataReader lector, string columna)
+    {
+        int posicion = lector.GetOrdinal(columna);
+        return lector.IsDBNull(posicion) ? null : Convert.ToInt32(lector.GetValue(posicion)) != 0;
     }
 
     public async Task<IReadOnlyList<Ticket>> ListarAsync(FiltroTickets filtro)
@@ -298,6 +306,166 @@ public sealed class TicketRepositorioMySql : ITicketRepositorio
         catch
         {
             // Si la conexion ya se perdio, el rollback puede fallar; se conserva el error original.
+            try { await transaccion.RollbackAsync(); } catch { }
+            throw;
+        }
+    }
+
+    // Asigna, cambia o retira (null) el responsable. La condicion exige que el ticket
+    // siga abierto o en proceso y que el tecnico nuevo exista y este activo. La lectura
+    // posterior distingue el caso "misma asignacion" (0 filas) de un fallo real.
+    public async Task<bool> ActualizarAsignacionAsync(int ticketId, int? tecnicoId)
+    {
+        const string sql = @"
+            UPDATE tickets
+            SET tecnico_id = @tecnico_id
+            WHERE id = @ticket_id
+              AND estado <> @estado_cerrado
+              AND (@tecnico_id IS NULL OR @tecnico_id IN (
+                    SELECT id FROM tecnicos WHERE activo = 1))";
+
+        await using var conexion = await AbrirConexionAsync();
+        await using var comando = new MySqlCommand(sql, conexion);
+        comando.Parameters.AddWithValue("@ticket_id", ticketId);
+        comando.Parameters.AddWithValue("@tecnico_id", (object?)tecnicoId ?? DBNull.Value);
+        comando.Parameters.AddWithValue("@estado_cerrado", ReglasEstado.CerradoBd);
+
+        int filas = await comando.ExecuteNonQueryAsync();
+        if (filas > 0)
+            return true;
+
+        // Si se repite la misma asignacion, MySQL puede informar 0 filas afectadas.
+        const string sqlComprobar = "SELECT estado, tecnico_id FROM tickets WHERE id = @ticket_id";
+        await using var comprobar = new MySqlCommand(sqlComprobar, conexion);
+        comprobar.Parameters.AddWithValue("@ticket_id", ticketId);
+        await using var lector = await comprobar.ExecuteReaderAsync();
+        if (!await lector.ReadAsync())
+            return false;
+
+        if (lector.GetString(lector.GetOrdinal("estado")) == ReglasEstado.CerradoBd)
+            return false;
+
+        int? actual = lector.IsDBNull(lector.GetOrdinal("tecnico_id"))
+            ? null
+            : lector.GetInt32(lector.GetOrdinal("tecnico_id"));
+        return actual == tecnicoId;
+    }
+
+    // Cierre atomico: el WHERE exige el estado anterior, el mismo tecnico y que siga
+    // activo. El estado, la fecha, la nota y el historial se guardan en una transaccion.
+    public async Task<bool> AplicarCierreAsync(CambioEstado cambio, string notaResolucion, DateTime fechaCierre, int tecnicoId)
+    {
+        const string sqlEstado = @"
+            UPDATE tickets
+            SET estado = @estado_nuevo, fecha_cierre = @fecha_cierre, nota_resolucion = @nota_resolucion
+            WHERE id = @ticket_id
+              AND estado = @estado_anterior
+              AND tecnico_id = @tecnico_id
+              AND tecnico_id IN (SELECT id FROM tecnicos WHERE activo = 1)";
+
+        const string sqlHistorial = @"
+            INSERT INTO cambios_estado (ticket_id, estado_anterior, estado_nuevo, fecha_cambio, motivo)
+            VALUES (@ticket_id, @estado_anterior, @estado_nuevo, @fecha_cambio, @motivo)";
+
+        await using var conexion = await AbrirConexionAsync();
+        await using var transaccion = await conexion.BeginTransactionAsync();
+
+        try
+        {
+            await using (var comando = new MySqlCommand(sqlEstado, conexion, transaccion))
+            {
+                comando.Parameters.AddWithValue("@estado_nuevo", ReglasEstado.ATextoBd(cambio.EstadoNuevo));
+                comando.Parameters.AddWithValue("@fecha_cierre", fechaCierre);
+                comando.Parameters.AddWithValue("@nota_resolucion", notaResolucion);
+                comando.Parameters.AddWithValue("@ticket_id", cambio.TicketId);
+                comando.Parameters.AddWithValue("@estado_anterior", ReglasEstado.ATextoBd(cambio.EstadoAnterior));
+                comando.Parameters.AddWithValue("@tecnico_id", tecnicoId);
+
+                int filas = await comando.ExecuteNonQueryAsync();
+                if (filas == 0)
+                {
+                    await transaccion.RollbackAsync();
+                    return false;
+                }
+            }
+
+            await using (var comando = new MySqlCommand(sqlHistorial, conexion, transaccion))
+            {
+                comando.Parameters.AddWithValue("@ticket_id", cambio.TicketId);
+                comando.Parameters.AddWithValue("@estado_anterior", ReglasEstado.ATextoBd(cambio.EstadoAnterior));
+                comando.Parameters.AddWithValue("@estado_nuevo", ReglasEstado.ATextoBd(cambio.EstadoNuevo));
+                comando.Parameters.AddWithValue("@fecha_cambio", cambio.FechaCambio);
+                comando.Parameters.AddWithValue("@motivo", cambio.Motivo);
+
+                await comando.ExecuteNonQueryAsync();
+            }
+
+            await transaccion.CommitAsync();
+            return true;
+        }
+        catch
+        {
+            try { await transaccion.RollbackAsync(); } catch { }
+            throw;
+        }
+    }
+
+    // Reapertura atomica: limpia el cierre y conserva al tecnico solo si sigue activo.
+    // Si el tecnico indicado ya no existe o esta inactivo, deja tecnico_id en NULL.
+    public async Task<bool> AplicarReaperturaAsync(CambioEstado cambio, int? tecnicoId)
+    {
+        const string sqlEstado = @"
+            UPDATE tickets
+            SET estado = @estado_nuevo,
+                fecha_cierre = NULL,
+                nota_resolucion = NULL,
+                tecnico_id = CASE
+                    WHEN @tecnico_id IS NULL THEN NULL
+                    WHEN @tecnico_id IN (SELECT id FROM tecnicos WHERE activo = 1) THEN @tecnico_id
+                    ELSE NULL
+                END
+            WHERE id = @ticket_id AND estado = @estado_anterior";
+
+        const string sqlHistorial = @"
+            INSERT INTO cambios_estado (ticket_id, estado_anterior, estado_nuevo, fecha_cambio, motivo)
+            VALUES (@ticket_id, @estado_anterior, @estado_nuevo, @fecha_cambio, @motivo)";
+
+        await using var conexion = await AbrirConexionAsync();
+        await using var transaccion = await conexion.BeginTransactionAsync();
+
+        try
+        {
+            await using (var comando = new MySqlCommand(sqlEstado, conexion, transaccion))
+            {
+                comando.Parameters.AddWithValue("@estado_nuevo", ReglasEstado.ATextoBd(cambio.EstadoNuevo));
+                comando.Parameters.AddWithValue("@ticket_id", cambio.TicketId);
+                comando.Parameters.AddWithValue("@estado_anterior", ReglasEstado.ATextoBd(cambio.EstadoAnterior));
+                comando.Parameters.AddWithValue("@tecnico_id", (object?)tecnicoId ?? DBNull.Value);
+
+                int filas = await comando.ExecuteNonQueryAsync();
+                if (filas == 0)
+                {
+                    await transaccion.RollbackAsync();
+                    return false;
+                }
+            }
+
+            await using (var comando = new MySqlCommand(sqlHistorial, conexion, transaccion))
+            {
+                comando.Parameters.AddWithValue("@ticket_id", cambio.TicketId);
+                comando.Parameters.AddWithValue("@estado_anterior", ReglasEstado.ATextoBd(cambio.EstadoAnterior));
+                comando.Parameters.AddWithValue("@estado_nuevo", ReglasEstado.ATextoBd(cambio.EstadoNuevo));
+                comando.Parameters.AddWithValue("@fecha_cambio", cambio.FechaCambio);
+                comando.Parameters.AddWithValue("@motivo", cambio.Motivo);
+
+                await comando.ExecuteNonQueryAsync();
+            }
+
+            await transaccion.CommitAsync();
+            return true;
+        }
+        catch
+        {
             try { await transaccion.RollbackAsync(); } catch { }
             throw;
         }

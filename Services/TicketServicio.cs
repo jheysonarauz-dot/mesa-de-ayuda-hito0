@@ -11,11 +11,13 @@ namespace MesaAyuda.Services;
 public sealed class TicketServicio
 {
     private readonly ITicketRepositorio _repositorio;
+    private readonly ITecnicoRepositorio _tecnicoRepositorio;
     private readonly ILogger<TicketServicio> _logger;
 
-    public TicketServicio(ITicketRepositorio repositorio, ILogger<TicketServicio> logger)
+    public TicketServicio(ITicketRepositorio repositorio, ITecnicoRepositorio tecnicoRepositorio, ILogger<TicketServicio> logger)
     {
         _repositorio = repositorio;
+        _tecnicoRepositorio = tecnicoRepositorio;
         _logger = logger;
     }
 
@@ -50,6 +52,14 @@ public sealed class TicketServicio
     public Task<Resultado<IReadOnlyList<Proyecto>>> ListarProyectosAsync() =>
         EjecutarAsync("cargar las categorías", async () =>
             Resultado<IReadOnlyList<Proyecto>>.Correcto(await _repositorio.ListarCategoriasAsync()));
+
+    /// <summary>
+    /// Tecnicos para los selectores de la pantalla de tickets. Con soloActivos = true
+    /// devuelve unicamente los que pueden recibir nuevas asignaciones.
+    /// </summary>
+    public Task<Resultado<IReadOnlyList<Tecnico>>> ListarTecnicosAsync(bool soloActivos = false) =>
+        EjecutarAsync("cargar los técnicos", async () =>
+            Resultado<IReadOnlyList<Tecnico>>.Correcto(await _tecnicoRepositorio.ListarAsync(soloActivos)));
 
     public Task<Resultado<Ticket>> ObtenerAsync(int id) =>
         EjecutarAsync("consultar el ticket", async () =>
@@ -127,10 +137,8 @@ public sealed class TicketServicio
         CambiarEstadoAsync(id, EstadoTicket.EnProceso, motivo);
 
     /// <summary>
-    /// Cierre temporalmente bloqueado. La regla definitiva exige que el tecnico asignado
-    /// exista y este activo, y esa consulta depende del contrato de tecnicos de Jheyson.
-    /// No se considera valido un cierre solo porque TecnicoId tenga valor: no se modifica
-    /// el ticket ni se agrega historial. Se conserva la firma que usa la interfaz actual.
+    /// Cierra el ticket. Exige un tecnico asignado que siga activo y una explicacion de
+    /// resolucion. El estado, la fecha, la nota y el historial se guardan en una transaccion.
     /// </summary>
     public Task<Resultado<int>> CerrarAsync(int id, string? explicacion) =>
         EjecutarAsync("cerrar el ticket", async () =>
@@ -142,16 +150,167 @@ public sealed class TicketServicio
             if (ticket.Estado == EstadoTicket.Cerrado)
                 return Resultado<int>.Invalido(new[] { "El ticket ya está cerrado." });
 
-            _ = explicacion;   // la explicacion se usara como nota y motivo cuando se habilite el cierre
-            return Resultado<int>.Invalido(new[]
+            if (!ticket.TecnicoId.HasValue)
+                return Resultado<int>.Invalido(new[]
+                {
+                    "Debe asignar un técnico activo antes de cerrar el ticket."
+                });
+
+            var tecnico = await _tecnicoRepositorio.ObtenerPorIdAsync(ticket.TecnicoId.Value);
+            if (tecnico is null || !tecnico.Activo)
+                return Resultado<int>.Invalido(new[]
+                {
+                    "El técnico asignado ya no existe o está inactivo. Asigne un técnico activo antes de cerrar."
+                });
+
+            CambioEstado cambio;
+            try
             {
-                "El cierre de tickets está bloqueado mientras no se integre la validación de que el técnico asignado esté activo. El ticket no fue modificado."
-            });
+                // La explicacion de resolucion se usa tambien como motivo del historial.
+                cambio = CambioEstado.Crear(id, ticket.Estado, EstadoTicket.Cerrado, explicacion, DateTime.Now);
+                ticket.Cerrar(explicacion);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return Resultado<int>.Invalido(new[] { ex.Message });
+            }
+
+            bool aplicado = await _repositorio.AplicarCierreAsync(
+                cambio,
+                ticket.NotaResolucion!,
+                ticket.FechaCierre!.Value,
+                ticket.TecnicoId.Value);
+
+            if (!aplicado)
+                return Resultado<int>.Invalido(new[]
+                {
+                    "El ticket cambió de estado o el técnico dejó de estar activo mientras se procesaba el cierre. Recargue el ticket e intente de nuevo."
+                });
+
+            return Resultado<int>.Correcto(id, $"Ticket #{id} cerrado correctamente.");
         });
 
-    /// <summary>Cerrado -> Abierto. Limpia solo el cierre vigente y deja historial.</summary>
+    /// <summary>
+    /// Cerrado -> Abierto. Exige motivo y conserva el tecnico si sigue activo. Si esta
+    /// inactivo o ya no existe, retira la asignacion y lo informa. El cambio de estado,
+    /// la limpieza del cierre, la asignacion y el historial se guardan en una transaccion.
+    /// </summary>
     public Task<Resultado<int>> ReabrirAsync(int id, string? motivo) =>
-        CambiarEstadoAsync(id, EstadoTicket.Abierto, motivo);
+        EjecutarAsync("reabrir el ticket", async () =>
+        {
+            var ticket = await _repositorio.ObtenerPorIdAsync(id);
+            if (ticket is null)
+                return Resultado<int>.NoEncontrado($"El ticket #{id} ya no existe.");
+
+            if (ticket.Estado != EstadoTicket.Cerrado)
+                return Resultado<int>.Invalido(new[] { "Solo se puede reabrir un ticket cerrado." });
+
+            CambioEstado cambio;
+            try
+            {
+                cambio = CambioEstado.Crear(id, ticket.Estado, EstadoTicket.Abierto, motivo, DateTime.Now);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return Resultado<int>.Invalido(new[] { ex.Message });
+            }
+
+            bool retirarAsignacion = false;
+            if (ticket.TecnicoId.HasValue)
+            {
+                var tecnico = await _tecnicoRepositorio.ObtenerPorIdAsync(ticket.TecnicoId.Value);
+                retirarAsignacion = tecnico is null || !tecnico.Activo;
+            }
+
+            ticket.Reabrir();
+            if (retirarAsignacion)
+                ticket.RetirarTecnico();
+
+            bool aplicado = await _repositorio.AplicarReaperturaAsync(cambio, ticket.TecnicoId);
+            if (!aplicado)
+                return Resultado<int>.Invalido(new[]
+                {
+                    "El ticket cambió de estado mientras se procesaba la reapertura. Recargue el ticket e intente de nuevo."
+                });
+
+            return Resultado<int>.Correcto(id, retirarAsignacion
+                ? $"Ticket #{id} reabierto. Se retiró la asignación porque el técnico estaba inactivo o ya no existe."
+                : $"Ticket #{id} reabierto correctamente.");
+        });
+
+    /// <summary>
+    /// Asigna, cambia o retira (tecnicoId = null) el responsable de un ticket abierto o
+    /// en proceso. Solo acepta tecnicos existentes y activos para nuevas asignaciones.
+    /// </summary>
+    public Task<Resultado<int>> AsignarTecnicoAsync(int id, int? tecnicoId) =>
+        EjecutarAsync("asignar el técnico al ticket", async () =>
+        {
+            var ticket = await _repositorio.ObtenerPorIdAsync(id);
+            if (ticket is null)
+                return Resultado<int>.NoEncontrado($"El ticket #{id} ya no existe.");
+
+            if (ticket.Estado == EstadoTicket.Cerrado)
+                return Resultado<int>.Invalido(new[]
+                {
+                    "El ticket está cerrado. Primero debe reabrirlo para cambiar la asignación."
+                });
+
+            if (!tecnicoId.HasValue)
+            {
+                if (!ticket.TecnicoId.HasValue)
+                    return Resultado<int>.Correcto(id, $"El ticket #{id} ya está sin asignar.");
+
+                try
+                {
+                    ticket.RetirarTecnico();
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return Resultado<int>.Invalido(new[] { ex.Message });
+                }
+
+                bool retirado = await _repositorio.ActualizarAsignacionAsync(id, null);
+                return retirado
+                    ? Resultado<int>.Correcto(id, $"Se retiró la asignación del ticket #{id}.")
+                    : Resultado<int>.Invalido(new[]
+                    {
+                        "El ticket cambió mientras se retiraba la asignación. Recargue el ticket e intente de nuevo."
+                    });
+            }
+
+            if (tecnicoId.Value <= 0)
+                return Resultado<int>.Invalido(new[] { "El técnico seleccionado no es válido." });
+
+            var tecnico = await _tecnicoRepositorio.ObtenerPorIdAsync(tecnicoId.Value);
+            if (tecnico is null)
+                return Resultado<int>.Invalido(new[] { "El técnico seleccionado no existe." });
+
+            if (!tecnico.Activo)
+                return Resultado<int>.Invalido(new[]
+                {
+                    "Solo se pueden asignar técnicos activos. Seleccione un técnico activo."
+                });
+
+            if (ticket.TecnicoId == tecnico.Id)
+                return Resultado<int>.Correcto(id, $"El ticket #{id} ya tiene asignado a {tecnico.Nombre}.");
+
+            try
+            {
+                ticket.AsignarTecnico(tecnico.Id, tecnico.Nombre, tecnico.Especialidad);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return Resultado<int>.Invalido(new[] { ex.Message });
+            }
+
+            bool actualizado = await _repositorio.ActualizarAsignacionAsync(id, tecnico.Id);
+            return actualizado
+                ? Resultado<int>.Correcto(id, $"Ticket #{id} asignado a {tecnico.Nombre}.")
+                : Resultado<int>.Invalido(new[]
+                {
+                    "El ticket cambió de estado o el técnico dejó de estar activo mientras se guardaba la asignación. Recargue el ticket e intente de nuevo."
+                });
+        });
 
     /// <summary>Historial cronologico del ticket: solo se consulta, nunca se modifica.</summary>
     public Task<Resultado<IReadOnlyList<CambioEstado>>> ListarHistorialAsync(int ticketId) =>
@@ -221,8 +380,8 @@ public sealed class TicketServicio
         });
 
     /// <summary>
-    /// Cambia el estado con las reglas del dominio y guarda estado + historial en una
-    /// transaccion. Si el ticket cambio de estado mientras tanto, no se guarda nada.
+    /// Inicia la atencion: Abierto -> En proceso, con motivo e historial atomicos.
+    /// El cierre y la reapertura no pasan por este metodo.
     /// </summary>
     private Task<Resultado<int>> CambiarEstadoAsync(int id, EstadoTicket nuevoEstado, string? motivo) =>
         EjecutarAsync("cambiar el estado del ticket", async () =>
@@ -253,12 +412,9 @@ public sealed class TicketServicio
                     case EstadoTicket.EnProceso:
                         ticket.IniciarAtencion();
                         break;
-                    // Cerrado no pasa por aqui: CerrarAsync esta bloqueado hasta contar con
-                    // la verificacion de tecnico activo del contrato de tecnicos.
-                    case EstadoTicket.Abierto:
-                        ticket.Reabrir();        // limpia fecha de cierre y nota vigentes
-                        break;
                     default:
+                        // El cierre y la reapertura tienen flujos propios porque deben
+                        // validar la asignacion del tecnico en la misma transaccion.
                         return Resultado<int>.Invalido(new[] { "El estado solicitado no es válido." });
                 }
             }
@@ -280,8 +436,7 @@ public sealed class TicketServicio
     private static string MensajeDeCambio(int id, EstadoTicket nuevoEstado) => nuevoEstado switch
     {
         EstadoTicket.EnProceso => $"Ticket #{id} pasó a En proceso.",
-        EstadoTicket.Abierto => $"Ticket #{id} reabierto correctamente.",
-        _ => throw new InvalidOperationException("El cierre se atiende en CerrarAsync.")
+        _ => throw new InvalidOperationException("El cierre y la reapertura se atienden en sus propios metodos.")
     };
 
     // Ejecuta una operacion y convierte los errores previsibles de acceso a datos en un Resultado de fallo.

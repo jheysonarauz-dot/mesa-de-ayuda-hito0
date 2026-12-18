@@ -1,33 +1,391 @@
 @page "/reportes/listado-operativo"
 @rendermode InteractiveServer
+@inject ReporteServicio Servicio
+@inject CategoriaServicio Categorias
+@inject TecnicoServicio Tecnicos
+@inject IJSRuntime JS
 
 <PageTitle>Reporte de listado operativo | Mesa de Ayuda</PageTitle>
 
 <header class="encabezado">
-    <h1>Reporte de listado operativo de tickets</h1>
-    <a class="btn" href="/">Volver al listado</a>
+    <div>
+        <h1>Reporte de listado operativo de tickets</h1>
+        <p class="nota">
+            Pregunta que responde: ¿qué solicitudes existen y cuáles requieren seguimiento según estado,
+            prioridad, responsable, categoría o periodo?
+        </p>
+    </div>
+    <div class="acciones sin-impresion">
+        <a class="btn" href="/reportes">Todos los reportes</a>
+        <a class="btn" href="/">Volver a tickets</a>
+    </div>
 </header>
 
-<section class="panel">
-    <h2>Propósito</h2>
-    <p>
-        Consultar las solicitudes existentes y cuáles requieren seguimiento según los criterios seleccionados,
-        mostrando ID, título, categoría, técnico asignado, especialidad, prioridad, estado, fecha de creación
-        y fecha de cierre.
+@if (_errorOpciones is not null)
+{
+    <div class="alerta alerta-error" role="alert">
+        <strong>No se pudieron cargar todas las opciones de filtro.</strong>
+        <p>@_errorOpciones</p>
+    </div>
+}
+
+<section class="panel sin-impresion" aria-label="Filtros del reporte">
+    <h2>Filtros del reporte</h2>
+    <p class="nota">
+        Los filtros se combinan entre sí y solo afectan esta consulta de lectura. El límite «Hasta» incluye el día completo.
     </p>
+    <div class="filtros">
+        <label>
+            Desde
+            <input type="date" @bind="_desde" @bind:format="yyyy-MM-dd" />
+        </label>
+        <label>
+            Hasta
+            <input type="date" @bind="_hasta" @bind:format="yyyy-MM-dd" />
+        </label>
+        <label>
+            Estado
+            <select @bind="_estado">
+                <option value="">Todos</option>
+                <option value="Abierto">Abierto</option>
+                <option value="EnProceso">En proceso</option>
+                <option value="Cerrado">Cerrado</option>
+            </select>
+        </label>
+        <label>
+            Categoría
+            <select @bind="_categoriaSeleccionada">
+                <option value="0">Todas</option>
+                @foreach (var categoria in _categorias)
+                {
+                    <option value="@categoria.Id">@categoria.Nombre</option>
+                }
+            </select>
+        </label>
+        <label>
+            Técnico
+            <select @bind="_tecnicoSeleccionado">
+                <option value="">Todos</option>
+                <option value="sin">Sin asignar</option>
+                @foreach (var tecnico in _tecnicos)
+                {
+                    <option value="@tecnico.Id">@tecnico.Nombre @(tecnico.Activo ? "" : "(inactivo)")</option>
+                }
+            </select>
+        </label>
+        <label>
+            Prioridad
+            <select @bind="_prioridad">
+                <option value="">Todas</option>
+                <option value="Alta">Alta</option>
+                <option value="Media">Media</option>
+                <option value="Baja">Baja</option>
+            </select>
+        </label>
+    </div>
+    <div class="acciones">
+        <button type="button" class="btn btn-primario" @onclick="ConsultarAsync" disabled="@_cargando">Generar reporte</button>
+        <button type="button" class="btn" @onclick="LimpiarFiltrosAsync" disabled="@_cargando">Limpiar filtros</button>
+    </div>
 </section>
 
-<section class="panel" role="status">
-    <h2>Reporte preparado, pendiente de la consulta de datos</h2>
-    <p>
-        El contrato <code>IReporteRepositorio</code> con <code>ListarTicketsAsync(FiltroReporte filtro)</code>,
-        el filtro común <code>FiltroReporte</code> (fechas desde/hasta, estado, categoría, técnico,
-        solo sin asignar y prioridad) y el servicio <code>ReporteServicio</code> ya están definidos.
-    </p>
+@if (_erroresValidacion.Count > 0)
+{
+    <div class="alerta alerta-error" role="alert">
+        <strong>Revise los filtros ingresados.</strong>
+        <ul>
+            @foreach (var error in _erroresValidacion)
+            {
+                <li>@error</li>
+            }
+        </ul>
+    </div>
+}
+
+@if (_error is not null)
+{
+    <div class="alerta alerta-error" role="alert">
+        <strong>No se pudo generar el reporte.</strong>
+        <p>@_error</p>
+        <button type="button" class="btn sin-impresion" @onclick="ConsultarAsync" disabled="@_cargando">Reintentar</button>
+    </div>
+}
+
+@if (_cargando)
+{
+    <p class="vacio">Cargando reporte…</p>
+}
+else if (_yaConsulto && _error is null && _erroresValidacion.Count == 0)
+{
+    <section class="panel" aria-label="Criterios aplicados">
+        <h2>Criterios aplicados</h2>
+        @if (CriteriosAplicados.Count == 0)
+        {
+            <p>Sin filtros aplicados: se incluyen todos los tickets.</p>
+        }
+        else
+        {
+            <div class="filtros-activos">
+                @foreach (var criterio in CriteriosAplicados)
+                {
+                    <span class="etiqueta etiqueta-filtro">@criterio</span>
+                }
+            </div>
+        }
+        <p class="nota">Consulta ejecutada el @_fechaGeneracion.ToString("dd/MM/yyyy HH:mm").</p>
+    </section>
+
+    <section class="tarjetas" aria-label="Resumen del reporte">
+        <div class="tarjeta">
+            <span class="tarjeta-valor">@TotalCoincidencias</span>
+            <span>Total de coincidencias</span>
+        </div>
+        <div class="tarjeta tarjeta-abierto">
+            <span class="tarjeta-valor">@Abiertos</span>
+            <span>Abiertos</span>
+        </div>
+        <div class="tarjeta tarjeta-proceso">
+            <span class="tarjeta-valor">@EnProceso</span>
+            <span>En proceso</span>
+        </div>
+        <div class="tarjeta tarjeta-cerrado">
+            <span class="tarjeta-valor">@Cerrados</span>
+            <span>Cerrados</span>
+        </div>
+        <div class="tarjeta">
+            <span class="tarjeta-valor">@Pendientes</span>
+            <span>Pendientes de resolución</span>
+        </div>
+        <div class="tarjeta">
+            <span class="tarjeta-valor">@SinAsignar</span>
+            <span>Sin asignar</span>
+        </div>
+    </section>
     <p class="nota">
-        Falta la implementación MySQL del repositorio de reportes y su registro en <code>Program.cs</code>.
-        Mientras esa dependencia compartida no exista, esta vista no puede inyectar el servicio ni mostrar
-        filtros o resultados: no se muestran datos simulados. Cuando se integre, incorporará el total de
-        coincidencias, el aviso de "sin resultados" y la impresión de los resultados actuales.
+        «Pendientes de resolución» suma los estados Abierto y En proceso. «Sin asignar» cuenta los tickets sin responsable.
+        El resumen se calcula sobre las coincidencias de los criterios aplicados.
     </p>
-</section>
+
+    <section class="panel" aria-label="Resultados del reporte">
+        <div class="reporte-encabezado">
+            <h2>Resultados (@TotalCoincidencias)</h2>
+            <button type="button" class="btn btn-primario sin-impresion" @onclick="ImprimirAsync">Imprimir / Guardar como PDF</button>
+        </div>
+
+        @if (_resultados.Count == 0)
+        {
+            <p class="vacio">La consulta no produjo coincidencias para los criterios aplicados.</p>
+            <button type="button" class="btn sin-impresion" @onclick="LimpiarFiltrosAsync">Limpiar filtros</button>
+        }
+        else
+        {
+            <table class="tabla-reporte">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Título</th>
+                        <th>Categoría</th>
+                        <th>Técnico</th>
+                        <th>Especialidad</th>
+                        <th>Prioridad</th>
+                        <th>Estado</th>
+                        <th>Fecha de creación</th>
+                        <th>Fecha de cierre</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var ticket in _resultados)
+                    {
+                        <tr>
+                            <td>#@ticket.Id</td>
+                            <td>@ticket.Titulo</td>
+                            <td>@ticket.Categoria</td>
+                            <td>@(ticket.Tecnico ?? "Sin asignar")</td>
+                            <td>@(ticket.Especialidad ?? "—")</td>
+                            <td>@ticket.Prioridad</td>
+                            <td><span class="etiqueta @ClaseEstado(ticket.Estado)">@ReglasEstado.AEtiqueta(ticket.Estado)</span></td>
+                            <td>@ticket.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@(ticket.FechaCierre.HasValue ? ticket.FechaCierre.Value.ToString("dd/MM/yyyy HH:mm") : "—")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<Categoria> _categorias = Array.Empty<Categoria>();
+    private IReadOnlyList<Tecnico> _tecnicos = Array.Empty<Tecnico>();
+    private List<TicketReporte> _resultados = new();
+
+    private DateTime? _desde;
+    private DateTime? _hasta;
+    private string _estado = string.Empty;
+    private int _categoriaSeleccionada;
+    private string _tecnicoSeleccionado = string.Empty;
+    private string _prioridad = string.Empty;
+
+    private FiltroReporte _filtroAplicado = new();
+    private DateTime _fechaGeneracion;
+
+    private bool _cargando = true;
+    private bool _yaConsulto;
+    private string? _errorOpciones;
+    private string? _error;
+    private IReadOnlyList<string> _erroresValidacion = Array.Empty<string>();
+
+    private int TotalCoincidencias => _resultados.Count;
+    private int Abiertos => _resultados.Count(t => t.Estado == EstadoTicket.Abierto);
+    private int EnProceso => _resultados.Count(t => t.Estado == EstadoTicket.EnProceso);
+    private int Cerrados => _resultados.Count(t => t.Estado == EstadoTicket.Cerrado);
+    private int Pendientes => Abiertos + EnProceso;
+    private int SinAsignar => _resultados.Count(t => t.SinAsignar);
+
+    private IReadOnlyList<string> CriteriosAplicados
+    {
+        get
+        {
+            var criterios = new List<string>();
+            if (_filtroAplicado.Desde.HasValue)
+                criterios.Add($"Desde: {_filtroAplicado.Desde.Value:dd/MM/yyyy}");
+            if (_filtroAplicado.Hasta.HasValue)
+                criterios.Add($"Hasta: {_filtroAplicado.Hasta.Value:dd/MM/yyyy}");
+            if (_filtroAplicado.Estado.HasValue)
+                criterios.Add($"Estado: {ReglasEstado.AEtiqueta(_filtroAplicado.Estado.Value)}");
+            if (_filtroAplicado.CategoriaId.HasValue)
+                criterios.Add($"Categoría: {NombreCategoria(_filtroAplicado.CategoriaId.Value)}");
+            if (_filtroAplicado.SoloSinAsignar)
+                criterios.Add("Técnico: Sin asignar");
+            else if (_filtroAplicado.TecnicoId.HasValue)
+                criterios.Add($"Técnico: {NombreTecnico(_filtroAplicado.TecnicoId.Value)}");
+            if (!string.IsNullOrWhiteSpace(_filtroAplicado.Prioridad))
+                criterios.Add($"Prioridad: {_filtroAplicado.Prioridad}");
+            return criterios;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarOpcionesAsync();
+        await ConsultarAsync();
+    }
+
+    private async Task CargarOpcionesAsync()
+    {
+        var errores = new List<string>();
+
+        var resultadoCategorias = await Categorias.ListarAsync();
+        if (resultadoCategorias.EsExito && resultadoCategorias.Valor is not null)
+            _categorias = resultadoCategorias.Valor;
+        else
+            errores.Add($"Categorías: {resultadoCategorias.Mensaje}");
+
+        var resultadoTecnicos = await Tecnicos.ListarAsync(false);
+        if (resultadoTecnicos.EsExito && resultadoTecnicos.Valor is not null)
+            _tecnicos = resultadoTecnicos.Valor;
+        else
+            errores.Add($"Técnicos: {resultadoTecnicos.Mensaje}");
+
+        _errorOpciones = errores.Count > 0 ? string.Join(" ", errores) : null;
+    }
+
+    private FiltroReporte ConstruirFiltro()
+    {
+        EstadoTicket? estado = _estado switch
+        {
+            "Abierto" => EstadoTicket.Abierto,
+            "EnProceso" => EstadoTicket.EnProceso,
+            "Cerrado" => EstadoTicket.Cerrado,
+            _ => null
+        };
+
+        int? categoriaId = _categoriaSeleccionada > 0 ? _categoriaSeleccionada : null;
+
+        bool soloSinAsignar = _tecnicoSeleccionado == "sin";
+        int? tecnicoId = soloSinAsignar
+            ? null
+            : int.TryParse(_tecnicoSeleccionado, out int id) ? id : null;
+
+        return new FiltroReporte(
+            Desde: _desde,
+            Hasta: _hasta,
+            Estado: estado,
+            CategoriaId: categoriaId,
+            TecnicoId: tecnicoId,
+            SoloSinAsignar: soloSinAsignar,
+            Prioridad: string.IsNullOrWhiteSpace(_prioridad) ? null : _prioridad);
+    }
+
+    private async Task ConsultarAsync()
+    {
+        var filtro = ConstruirFiltro();
+        _erroresValidacion = filtro.Validar();
+        if (_erroresValidacion.Count > 0)
+        {
+            _error = null;
+            return;
+        }
+
+        _cargando = true;
+        _error = null;
+
+        var resultado = await Servicio.ListarTicketsAsync(filtro);
+        _cargando = false;
+
+        if (resultado.Tipo == TipoResultado.Invalido)
+        {
+            _erroresValidacion = resultado.Errores;
+            return;
+        }
+
+        if (!resultado.EsExito || resultado.Valor is null)
+        {
+            _error = resultado.Mensaje;
+            return;
+        }
+
+        _resultados = resultado.Valor.ToList();
+        _filtroAplicado = filtro.Normalizar();
+        _fechaGeneracion = DateTime.Now;
+        _yaConsulto = true;
+    }
+
+    private async Task LimpiarFiltrosAsync()
+    {
+        _desde = null;
+        _hasta = null;
+        _estado = string.Empty;
+        _categoriaSeleccionada = 0;
+        _tecnicoSeleccionado = string.Empty;
+        _prioridad = string.Empty;
+        _erroresValidacion = Array.Empty<string>();
+        await ConsultarAsync();
+    }
+
+    private async Task ImprimirAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("window.print");
+        }
+        catch (JSException)
+        {
+            _error = "No se pudo abrir el diálogo de impresión del navegador.";
+        }
+    }
+
+    private string NombreCategoria(int id) =>
+        _categorias.FirstOrDefault(c => c.Id == id)?.Nombre ?? $"#{id}";
+
+    private string NombreTecnico(int id)
+    {
+        var tecnico = _tecnicos.FirstOrDefault(t => t.Id == id);
+        if (tecnico is null)
+            return $"#{id}";
+        return tecnico.Activo ? tecnico.Nombre : $"{tecnico.Nombre} (inactivo)";
+    }
+
+    private static string ClaseEstado(EstadoTicket estado) =>
+        estado == EstadoTicket.Cerrado ? "etiqueta-cerrado" : "etiqueta-abierto";
+}

@@ -59,4 +59,20 @@ Todos ficticios. Incluyen 48 tickets (suficientes para que los reportes ocupen v
 
 ## Pruebas de integridad
 
-[`Database/pruebas_integridad.sql`](../Database/pruebas_integridad.sql) intenta 19 operaciones que la base debe rechazar y 3 comprobaciones que deben funcionar sin dejar cambios.
+[`Database/pruebas_integridad.sql`](../Database/pruebas_integridad.sql) intenta 19 operaciones que la base debe rechazar y 3 comprobaciones que deben funcionar sin dejar cambios. Además tiene una parte de solo lectura con 5 consultas de coherencia de los datos de muestra (transiciones de estado permitidas, historial encadenado, estado actual igual al último cambio, tickets cerrados con técnico y fechas posteriores a la creación) que deben devolver 0 filas. La base no valida las transiciones de estado: las comprueba la aplicación, y esta parte detecta datos que no las cumplan.
+
+## Consultas de los reportes
+
+[`Database/pruebas_reportes.sql`](../Database/pruebas_reportes.sql) contiene las tres consultas que ejecuta `Data/ReporteRepositorioMySql.cs` y comprobaciones de que sus resultados son coherentes entre sí.
+
+| Consulta | Qué devuelve |
+|---|---|
+| Listado de tickets | Un ticket por fila con categoría, técnico y especialidad (si tiene), prioridad, estado y fechas |
+| Resumen por técnico | Todos los técnicos (activos, inactivos y sin tickets) con total y cantidad por estado |
+| Resumen por categoría | Todas las categorías con total, cantidad por estado y tickets sin asignar |
+
+- El filtro combina con AND: fechas de creación (ambas inclusivas), estado, categoría, técnico, solo sin asignar y prioridad.
+- El filtro cambia **qué tickets se cuentan**, no qué técnicos o categorías aparecen. Si se filtra por un técnico o una categoría, solo se devuelve ese.
+- Los tickets sin asignar aparecen en el listado y en la columna `sin_asignar` del resumen por categoría, no como fila del resumen por técnico.
+- Con «solo sin asignar», todos los técnicos aparecen con conteos en cero.
+- Los técnicos inactivos conservan sus tickets en los reportes.

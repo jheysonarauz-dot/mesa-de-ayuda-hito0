@@ -105,3 +105,35 @@ FROM tickets t JOIN categorias c ON c.id = t.categoria_id
 WHERE c.id = 1 GROUP BY c.nombre;
 
 ROLLBACK;   -- todo lo anterior se deshace
+
+-- ------------------- PARTE 3: coherencia de los datos de muestra (solo lectura) -------------------
+-- Cada consulta debe devolver 0 filas. La base no valida las transiciones de estado (eso lo hace la
+-- aplicacion), por eso se comprueban aqui sobre el historial guardado.
+
+-- A. Transiciones fuera de las permitidas (Abierto->En proceso, Abierto->Cerrado, En proceso->Cerrado, Cerrado->Abierto).
+SELECT ticket_id, estado_anterior, estado_nuevo, fecha_cambio
+FROM cambios_estado
+WHERE (estado_anterior, estado_nuevo) NOT IN
+      (('Abierto', 'En proceso'), ('Abierto', 'Cerrado'), ('En proceso', 'Cerrado'), ('Cerrado', 'Abierto'));
+
+-- B. Historial encadenado: cada cambio parte del estado en que dejo el cambio anterior (el primero, de Abierto).
+SELECT ticket_id, estado_anterior, fecha_cambio
+FROM (SELECT ticket_id, estado_anterior, fecha_cambio,
+             COALESCE(LAG(estado_nuevo) OVER (PARTITION BY ticket_id ORDER BY fecha_cambio, id), 'Abierto') AS previo
+      FROM cambios_estado) h
+WHERE estado_anterior <> previo;
+
+-- C. Ticket cuyo estado actual no coincide con su ultimo cambio, o que no esta Abierto y no tiene historial.
+SELECT t.id, t.estado
+FROM tickets t
+LEFT JOIN cambios_estado c ON c.ticket_id = t.id
+     AND c.id = (SELECT x.id FROM cambios_estado x WHERE x.ticket_id = t.id ORDER BY x.fecha_cambio DESC, x.id DESC LIMIT 1)
+WHERE t.estado <> COALESCE(c.estado_nuevo, 'Abierto');
+
+-- D. Ticket cerrado sin tecnico asignado.
+SELECT id FROM tickets WHERE estado = 'Cerrado' AND tecnico_id IS NULL;
+
+-- E. Cambios o comentarios anteriores a la creacion del ticket.
+SELECT 'cambio' AS tipo, c.ticket_id FROM cambios_estado c JOIN tickets t ON t.id = c.ticket_id WHERE c.fecha_cambio < t.fecha_creacion
+UNION ALL
+SELECT 'comentario', c.ticket_id FROM comentarios c JOIN tickets t ON t.id = c.ticket_id WHERE c.fecha_comentario < t.fecha_creacion;

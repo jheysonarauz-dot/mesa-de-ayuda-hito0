@@ -1,51 +1,15 @@
 @inherits LayoutComponentBase
 
-<div class="app">
-    <div class="luces-ambiente" aria-hidden="true"></div>
+<nav class="barra-navegacion" aria-label="Navegación principal">
+    <a href="/">Tickets</a>
+    <a href="/categorias">Categorías</a>
+    <a href="/tecnicos">Técnicos</a>
+    <a href="/reportes">Reportes</a>
+</nav>
 
-    <nav class="riel" aria-label="Atajos de sección">
-        <span class="riel-marca" aria-hidden="true">MA</span>
-
-        <NavLink class="riel-enlace" ActiveClass="activo" href="/" Match="NavLinkMatch.All" title="Tickets" aria-label="Tickets">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.2a1.8 1.8 0 0 0 0 3.6V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4.2a1.8 1.8 0 0 0 0-3.6z" />
-                <path d="M10 9h4M10 13h4" />
-            </svg>
-        </NavLink>
-
-        <NavLink class="riel-enlace" ActiveClass="activo" href="/categorias" title="Categorías" aria-label="Categorías">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <rect x="3" y="3" width="8" height="8" rx="2.2" />
-                <rect x="13" y="3" width="8" height="8" rx="2.2" />
-                <rect x="3" y="13" width="8" height="8" rx="2.2" />
-                <circle cx="17" cy="17" r="3.2" />
-            </svg>
-        </NavLink>
-
-        <NavLink class="riel-enlace" ActiveClass="activo" href="/tecnicos" title="Técnicos" aria-label="Técnicos">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="12" cy="8.2" r="3.6" />
-                <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0" />
-                <path d="M18.5 6.5l1.2 1.2M19.7 6.5l-1.2 1.2" />
-            </svg>
-        </NavLink>
-
-        <NavLink class="riel-enlace" ActiveClass="activo" href="/reportes" title="Reportes" aria-label="Reportes">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M4 19h16" />
-                <rect x="6.5" y="11" width="2.8" height="6" rx="1.2" />
-                <rect x="11.2" y="7" width="2.8" height="10" rx="1.2" />
-                <rect x="15.9" y="4.5" width="2.8" height="12.5" rx="1.2" />
-            </svg>
-        </NavLink>
-    </nav>
-
-    <div class="contenido">
-        <main>
-            @Body
-        </main>
-    </div>
-</div>
+<main>
+    @Body
+</main>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error inesperado.

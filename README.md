@@ -16,20 +16,28 @@ Los tickets se guardan en **MySQL** (acceso a datos con **ADO.NET**), por lo que
 ## Instalación y ejecución
 
 ### 1. Crear la base de datos con el script
-El script `Database/mesa_ayuda.sql` crea la base `mesa_ayuda`, las tablas `proyectos` y `tickets`, y datos de muestra (ficticios). Se puede ejecutar más de una vez sin duplicar datos.
+El script `Database/mesa_ayuda_final.sql` crea la base `mesa_ayuda` con el esquema final: las tablas `categorias`, `tecnicos`, `tickets`, `cambios_estado` (historial) y `comentarios`, con datos de muestra (ficticios). Se puede ejecutar más de una vez sin duplicar datos. Ver el diseño completo en [`docs/diseno-bd.md`](./docs/diseno-bd.md) y el diagrama en [`docs/diagrama-bd.md`](./docs/diagrama-bd.md).
 
-- **HeidiSQL / Workbench:** conectarse al servidor, abrir `Database/mesa_ayuda.sql` y ejecutarlo completo.
+- **HeidiSQL / Workbench:** conectarse al servidor, abrir `Database/mesa_ayuda_final.sql` y ejecutarlo completo.
 - **Línea de comandos:**
   ```
-  mysql -u TU_USUARIO -p < Database/mesa_ayuda.sql
+  mysql -u TU_USUARIO -p < Database/mesa_ayuda_final.sql
   ```
+- **Si ya tienes la base del Hito 2** (con la tabla `proyectos`) y quieres conservar sus tickets, ejecuta en su lugar `Database/migracion_hito2_a_final.sql`. No ejecutes ambos scripts.
 
 Para comprobar que se creó correctamente:
 ```sql
 USE mesa_ayuda;
-SELECT COUNT(*) FROM proyectos;   -- 4
-SELECT COUNT(*) FROM tickets;     -- 6
+SELECT COUNT(*) FROM categorias;      -- 6
+SELECT COUNT(*) FROM tecnicos;        -- 7
+SELECT COUNT(*) FROM tickets;         -- 48
+SELECT COUNT(*) FROM cambios_estado;  -- 60
+SELECT COUNT(*) FROM comentarios;     -- 47
 ```
+
+**Pruebas de la base** (solo para una base de pruebas; no modifican datos de forma permanente):
+- `Database/pruebas_integridad.sql`: 19 operaciones que la base debe rechazar, comprobaciones que deben funcionar y, al final, consultas de coherencia de los datos que deben devolver 0 filas.
+- `Database/pruebas_reportes.sql`: las consultas de los reportes y tres comprobaciones que deben dar `OK`.
 
 ### 2. Configurar la conexión a la base de datos
 
@@ -72,6 +80,9 @@ Si la conexión no está bien configurada, la aplicación no se cierra: muestra 
 - **Información relacionada:** se muestra el nombre del proyecto, no solo su ID.
 - **Filtrar** por estado y por proyecto, con aviso cuando no hay coincidencias y un botón para volver al listado completo. El filtro nunca modifica ni borra registros.
 - **Cantidades** de total, abiertos y cerrados del conjunto completo (aunque haya un filtro activo), actualizadas tras cada operación.
+- **Categorías:** crear, listar y renombrar (no se eliminan).
+- **Técnicos:** registrar con nombre y especialidad, editar, activar y desactivar (no se eliminan; los nombres pueden repetirse).
+- **Datos de los reportes** (`IReporteRepositorio`): listado de tickets y resúmenes por técnico y por categoría, con filtros por fechas de creación, estado, categoría, técnico, tickets sin asignar y prioridad. El resumen por técnico incluye a todos los técnicos (también inactivos o sin tickets) y los tickets sin asignar se cuentan en el resumen por categoría.
 - **Validación y avisos** que distinguen éxito, entrada inválida, ausencia de resultados y fallo de la base de datos.
 
 ## Organización del código
@@ -79,9 +90,10 @@ Si la conexión no está bien configurada, la aplicación no se cierra: muestra 
 |---|---|
 | `Components/` | Interfaz en Blazor: página principal (`Pages/Tickets.razor`) y formulario reutilizable (`Shared/`) |
 | `Services/` | Lógica de la aplicación (`TicketServicio`) y el resultado de cada operación (`Resultado<T>`) |
-| `Models/` | Modelo `Ticket` con sus reglas, `Proyecto`, `EstadoTicket` y `ConteoTickets` |
-| `Data/` | Contrato `ITicketRepositorio` y su implementación con ADO.NET (`TicketRepositorioMySql`) |
-| `Database/` | Script SQL de la base de datos |
+| `Models/` | Modelo `Ticket` con sus reglas, `Proyecto`, `EstadoTicket` y `ConteoTickets`; `Categoria`, `Tecnico` y los modelos de los reportes (`FiltroReporte`, `TicketReporte`, `ResumenTecnico`, `ResumenCategoria`) |
+| `Data/` | Contratos de repositorio y sus implementaciones con ADO.NET: tickets, categorías, técnicos y reportes (`IReporteRepositorio` / `ReporteRepositorioMySql`) |
+| `Database/` | Scripts SQL: creación, migración desde el Hito 2 y pruebas |
+| `docs/` | Diseño de la base de datos y diagrama entidad-relación |
 
 La interfaz usa el servicio, el servicio usa el contrato del repositorio y solo el repositorio conoce MySQL.
 

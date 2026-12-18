@@ -18,9 +18,9 @@
     </div>
 
     <div class="campo">
-        <label for="proyecto">Proyecto</label>
-        <InputSelect id="proyecto" @bind-Value="Modelo.ProyectoId">
-            <option value="0">Seleccione un proyecto…</option>
+        <label for="categoria">Categoría</label>
+        <InputSelect id="categoria" @bind-Value="Modelo.ProyectoId">
+            <option value="0">Seleccione una categoría…</option>
             @foreach (var proyecto in Proyectos)
             {
                 <option value="@proyecto.Id">@proyecto.Nombre</option>

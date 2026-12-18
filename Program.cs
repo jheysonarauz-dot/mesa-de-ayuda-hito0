@@ -1,4 +1,4 @@
-using MesaAyuda.Components;
+﻿using MesaAyuda.Components;
 using MesaAyuda.Data;
 using MesaAyuda.Services;
 
@@ -15,6 +15,8 @@ builder.Services.AddScoped<CategoriaServicio>();
 
 builder.Services.AddScoped<ITecnicoRepositorio, TecnicoRepositorioMySql>();
 builder.Services.AddScoped<TecnicoServicio>();
+
+builder.Services.AddScoped<IReporteRepositorio, ReporteRepositorioMySql>();
 
 var app = builder.Build();
 

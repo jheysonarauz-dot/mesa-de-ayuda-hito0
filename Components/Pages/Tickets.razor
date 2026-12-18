@@ -9,7 +9,7 @@
     <button class="btn btn-primario" @onclick="NuevoTicket">+ Nuevo ticket</button>
 </header>
 
-<section class="tarjetas" aria-label="Cantidades">
+<section class="tarjetas" aria-label="Cantidades generales">
     <div class="tarjeta">
         <span class="tarjeta-valor">@_conteo.Total</span>
         <span>Total</span>
@@ -18,12 +18,29 @@
         <span class="tarjeta-valor">@_conteo.Abiertos</span>
         <span>Abiertos</span>
     </div>
+    <div class="tarjeta tarjeta-proceso">
+        <span class="tarjeta-valor">@_conteo.EnProceso</span>
+        <span>En proceso</span>
+    </div>
+    <div class="tarjeta">
+        <span class="tarjeta-valor">@PendientesResolucion</span>
+        <span>Pendientes de resolución</span>
+    </div>
     <div class="tarjeta tarjeta-cerrado">
         <span class="tarjeta-valor">@_conteo.Cerrados</span>
         <span>Cerrados</span>
     </div>
+    <div class="tarjeta tarjeta-concluido">
+        <span class="tarjeta-valor">@Concluidos</span>
+        <span>Concluidos</span>
+    </div>
 </section>
 <p class="nota">Las cantidades corresponden a todos los tickets, aunque haya un filtro activo.</p>
+
+<nav class="acciones" aria-label="Reportes">
+    <a class="btn" href="/reportes/listado-operativo">Reporte de listado operativo</a>
+    <a class="btn" href="/reportes/resumen-atencion">Reporte de resumen por responsable y categoría</a>
+</nav>
 
 @if (_mensaje is not null)
 {
@@ -43,26 +60,61 @@
 }
 
 <section class="filtros">
-    <label>
+    <label class="@(EstadoFiltro.HasValue ? "filtro-activo" : "")">
         Estado
         <select @bind="_filtroEstado" @bind:after="AplicarFiltroAsync">
             <option value="">Todos</option>
-            <option value="Abierto">Abiertos</option>
-            <option value="Cerrado">Cerrados</option>
+            <option value="Abierto">Abierto</option>
+            <option value="EnProceso">En proceso</option>
+            <option value="Cerrado">Cerrado</option>
         </select>
     </label>
-    <label>
-        Proyecto
+    <label class="@(ProyectoFiltro.HasValue ? "filtro-activo" : "")">
+        Categoría
         <select @bind="_filtroProyecto" @bind:after="AplicarFiltroAsync">
-            <option value="0">Todos</option>
-            @foreach (var proyecto in _proyectos)
+            <option value="0">Todas</option>
+            @foreach (var categoria in _proyectos)
             {
-                <option value="@proyecto.Id">@proyecto.Nombre</option>
+                <option value="@categoria.Id">@categoria.Nombre</option>
             }
         </select>
     </label>
-    <button class="btn" @onclick="LimpiarFiltrosAsync" disabled="@(!HayFiltroActivo)">Ver todos</button>
+    <label class="@(TecnicoFiltro is not null || SoloSinAsignarFiltro ? "filtro-activo" : "")">
+        Técnico
+        <select @bind="_filtroTecnico" @bind:after="AplicarFiltroAsync">
+            <option value="">Todos</option>
+            <option value="sin">Sin asignar</option>
+            @foreach (var tecnico in _tecnicos)
+            {
+                <option value="@tecnico.Id">@tecnico.Nombre @(tecnico.Activo ? "" : "(inactivo)")</option>
+            }
+        </select>
+    </label>
+    <button class="btn" @onclick="LimpiarFiltrosAsync" disabled="@(!HayFiltroActivo)">Limpiar filtros</button>
 </section>
+
+@if (HayFiltroActivo)
+{
+    <div class="filtros-activos" aria-label="Filtros seleccionados">
+        <span class="filtros-activos-titulo">Filtros activos:</span>
+        @if (EstadoFiltro is not null)
+        {
+            <span class="etiqueta etiqueta-filtro">Estado: @ReglasEstado.AEtiqueta(EstadoFiltro.Value)</span>
+        }
+        @if (ProyectoFiltro is not null)
+        {
+            <span class="etiqueta etiqueta-filtro">Categoría: @NombreCategoriaFiltro</span>
+        }
+        @if (SoloSinAsignarFiltro)
+        {
+            <span class="etiqueta etiqueta-filtro">Técnico: Sin asignar</span>
+        }
+        else if (TecnicoFiltro is not null)
+        {
+            <span class="etiqueta etiqueta-filtro">Técnico: @NombreTecnicoFiltro</span>
+        }
+    </div>
+}
 
 <div class="rejilla">
     <section class="panel">
@@ -79,12 +131,14 @@
         }
         else if (_tickets.Count == 0)
         {
-            <p class="vacio">
-                @(HayFiltroActivo ? "No hay tickets que coincidan con el filtro." : "Aún no hay tickets registrados.")
-            </p>
             @if (HayFiltroActivo)
             {
-                <button class="btn" @onclick="LimpiarFiltrosAsync">Ver todos</button>
+                <p class="vacio">No se encontraron tickets con los filtros seleccionados.</p>
+                <button class="btn" @onclick="LimpiarFiltrosAsync">Limpiar filtros</button>
+            }
+            else
+            {
+                <p class="vacio">Aún no hay tickets registrados.</p>
             }
         }
         else
@@ -94,9 +148,11 @@
                     <tr>
                         <th>ID</th>
                         <th>Título</th>
-                        <th>Proyecto</th>
+                        <th>Categoría</th>
+                        <th>Técnico</th>
                         <th>Prioridad</th>
                         <th>Estado</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -105,9 +161,24 @@
                         <tr class="@(ticket.Id == _seleccionado?.Id ? "seleccionada" : "")">
                             <td>#@ticket.Id</td>
                             <td><button class="enlace" @onclick="() => SeleccionarAsync(ticket.Id)">@ticket.Titulo</button></td>
-                            <td>@ticket.ProyectoNombre</td>
+                            <td>@ticket.CategoriaNombre</td>
+                            <td>
+                                @if (ticket.TecnicoId.HasValue)
+                                {
+                                    @($"{ticket.TecnicoNombre} (#{ticket.TecnicoId})")
+                                    @if (ticket.TecnicoActivo == false)
+                                    {
+                                        <span class="nota"> (inactivo)</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="vacio">Sin asignar</span>
+                                }
+                            </td>
                             <td>@ticket.Prioridad</td>
-                            <td><span class="etiqueta @ClaseEstado(ticket.Estado)">@ticket.Estado</span></td>
+                            <td><span class="etiqueta @ClaseEstado(ticket.Estado)">@ReglasEstado.AEtiqueta(ticket.Estado)</span></td>
+                            <td><a class="enlace" href="@($"/tickets/{ticket.Id}")">Ver detalle</a></td>
                         </tr>
                     }
                 </tbody>
@@ -125,6 +196,32 @@
                                   EsEdicion="@(_modo == ModoPanel.Editar)"
                                   OnGuardar="GuardarAsync"
                                   OnCancelar="CancelarFormulario" />
+                break;
+
+            case ModoPanel.Asignar:
+                <h2>Asignar técnico al ticket #@_seleccionado?.Id</h2>
+                @if (_tecnicosActivos.Count == 0)
+                {
+                    <p class="vacio">No hay técnicos activos disponibles para asignar.</p>
+                }
+                else
+                {
+                    <p class="nota">Solo se muestran técnicos activos. El responsable actual se conserva si no se cambia.</p>
+                    <div class="campo">
+                        <label for="tecnico">Técnico</label>
+                        <select id="tecnico" @bind="_tecnicoAsignar">
+                            @foreach (var tecnico in _tecnicosActivos)
+                            {
+                                <option value="@tecnico.Id">@tecnico.Nombre — @tecnico.Especialidad</option>
+                            }
+                        </select>
+                    </div>
+                }
+                <div class="acciones">
+                    <button class="btn btn-primario" @onclick="ConfirmarAsignacionAsync"
+                            disabled="@(_tecnicosActivos.Count == 0)">Guardar asignación</button>
+                    <button class="btn" @onclick="CancelarAccion">Cancelar</button>
+                </div>
                 break;
 
             case ModoPanel.Cerrar:
@@ -163,12 +260,27 @@
                         <dd>@_seleccionado.Titulo</dd>
                         <dt>Descripción</dt>
                         <dd>@_seleccionado.Descripcion</dd>
-                        <dt>Proyecto</dt>
-                        <dd>@_seleccionado.ProyectoNombre</dd>
+                        <dt>Categoría</dt>
+                        <dd>@_seleccionado.CategoriaNombre</dd>
+                        <dt>Técnico</dt>
+                        <dd>
+                            @if (_seleccionado.TecnicoId.HasValue)
+                            {
+                                @($"{_seleccionado.TecnicoNombre} (#{_seleccionado.TecnicoId})")
+                                @if (_seleccionado.TecnicoActivo == false)
+                                {
+                                    <span class="nota"> — inactivo</span>
+                                }
+                            }
+                            else
+                            {
+                                <span class="vacio">Sin asignar</span>
+                            }
+                        </dd>
                         <dt>Prioridad</dt>
                         <dd>@_seleccionado.Prioridad</dd>
                         <dt>Estado</dt>
-                        <dd><span class="etiqueta @ClaseEstado(_seleccionado.Estado)">@_seleccionado.Estado</span></dd>
+                        <dd><span class="etiqueta @ClaseEstado(_seleccionado.Estado)">@ReglasEstado.AEtiqueta(_seleccionado.Estado)</span></dd>
                         <dt>Creado</dt>
                         <dd>@_seleccionado.FechaCreacion.ToString("dd/MM/yyyy HH:mm")</dd>
                         @if (_seleccionado.NotaResolucion is not null)
@@ -180,10 +292,25 @@
                     <div class="acciones">
                         <button class="btn" @onclick="EditarSeleccionado"
                                 disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Editar</button>
+                        <button class="btn" @onclick="PedirAsignacionAsync"
+                                disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Asignar / cambiar técnico</button>
+                        @if (_seleccionado.TecnicoId.HasValue)
+                        {
+                            <button class="btn" @onclick="RetirarAsignacionAsync"
+                                    disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Retirar asignación</button>
+                        }
                         <button class="btn" @onclick="PedirCierre"
                                 disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Cerrar ticket</button>
                         <button class="btn btn-peligro" @onclick="PedirEliminar">Eliminar</button>
                     </div>
+                    @if (_seleccionado.Estado == EstadoTicket.Cerrado)
+                    {
+                        <p class="nota">Editar, cambiar la asignación y cerrar están deshabilitados: el ticket está cerrado y primero debe reabrirse.</p>
+                    }
+                    else
+                    {
+                        <p class="nota">El cierre requiere un técnico activo asignado y una nota de resolución.</p>
+                    }
                 }
                 break;
         }
@@ -191,30 +318,66 @@
 </div>
 
 @code {
-    private enum ModoPanel { Detalle, Crear, Editar, Cerrar, ConfirmarEliminar }
+    private enum ModoPanel { Detalle, Crear, Editar, Asignar, Cerrar, ConfirmarEliminar }
     private enum TipoMensaje { Exito, Info, Error }
     private sealed record Mensaje(TipoMensaje Tipo, string Titulo, IReadOnlyList<string> Detalles);
 
     private List<Ticket> _tickets = new();
     private IReadOnlyList<Proyecto> _proyectos = Array.Empty<Proyecto>();
+    private IReadOnlyList<Tecnico> _tecnicos = Array.Empty<Tecnico>();
+    private IReadOnlyList<Tecnico> _tecnicosActivos = Array.Empty<Tecnico>();
     private ConteoTickets _conteo;
     private Ticket? _seleccionado;
     private TicketFormModel _formulario = new();
     private string _notaCierre = string.Empty;
+    private string _tecnicoAsignar = string.Empty;
     private Mensaje? _mensaje;
     private ModoPanel _modo = ModoPanel.Detalle;
 
     private string _filtroEstado = string.Empty;   // "" = todos
     private int _filtroProyecto;                   // 0 = todos
+    private string _filtroTecnico = string.Empty;  // "" = todos, "sin" = sin asignar
 
     private bool _cargando = true;
     private bool _errorCarga;
 
-    private bool HayFiltroActivo => _filtroEstado != string.Empty || _filtroProyecto != 0;
-    private EstadoTicket? EstadoFiltro => Enum.TryParse<EstadoTicket>(_filtroEstado, out var estado) ? estado : null;
+    private bool HayFiltroActivo =>
+        _filtroEstado != string.Empty || _filtroProyecto != 0 || _filtroTecnico != string.Empty;
+    private int PendientesResolucion => _conteo.Abiertos + _conteo.EnProceso;
+    private int Concluidos => _conteo.Cerrados;
+
+    private EstadoTicket? EstadoFiltro => _filtroEstado switch
+    {
+        "Abierto" => EstadoTicket.Abierto,
+        "EnProceso" => EstadoTicket.EnProceso,
+        "Cerrado" => EstadoTicket.Cerrado,
+        _ => null
+    };
+
     private int? ProyectoFiltro => _filtroProyecto == 0 ? null : _filtroProyecto;
 
-    // Se ejecuta al crear el componente: carga los proyectos y el listado desde la base.
+    private bool SoloSinAsignarFiltro => _filtroTecnico == "sin";
+
+    private int? TecnicoFiltro =>
+        _filtroTecnico == "sin" || !int.TryParse(_filtroTecnico, out int id) ? null : id;
+
+    private string NombreCategoriaFiltro =>
+        _proyectos.FirstOrDefault(c => c.Id == _filtroProyecto)?.Nombre ?? $"#{_filtroProyecto}";
+
+    private string NombreTecnicoFiltro
+    {
+        get
+        {
+            int? id = TecnicoFiltro;
+            var tecnico = id.HasValue ? _tecnicos.FirstOrDefault(t => t.Id == id.Value) : null;
+            if (tecnico is null)
+                return id.HasValue ? $"#{id}" : string.Empty;
+
+            return tecnico.Activo ? tecnico.Nombre : $"{tecnico.Nombre} (inactivo)";
+        }
+    }
+
+    // Se ejecuta al crear el componente: carga proyectos, tecnicos y el listado desde la base.
     protected override async Task OnInitializedAsync()
     {
         var proyectos = await Servicio.ListarProyectosAsync();
@@ -222,6 +385,12 @@
             _proyectos = proyectos.Valor!;
         else
             MostrarResultado(proyectos);
+
+        var tecnicos = await Servicio.ListarTecnicosAsync(false);
+        if (tecnicos.EsExito)
+            _tecnicos = tecnicos.Valor!;
+        else
+            MostrarResultado(tecnicos);
 
         await RecargarAsync();
     }
@@ -232,7 +401,12 @@
         _cargando = true;
 
         var conteo = await Servicio.ContarAsync();
-        var lista = await Servicio.ListarAsync(EstadoFiltro, ProyectoFiltro);
+        var filtro = new FiltroTickets(
+            Estado: EstadoFiltro,
+            CategoriaId: ProyectoFiltro,
+            TecnicoId: TecnicoFiltro,
+            SoloSinAsignar: SoloSinAsignarFiltro);
+        var lista = await Servicio.ListarAsync(filtro);
 
         if (conteo.EsExito && lista.EsExito)
         {
@@ -259,6 +433,7 @@
     {
         _filtroEstado = string.Empty;
         _filtroProyecto = 0;
+        _filtroTecnico = string.Empty;
         await RecargarAsync();
     }
 
@@ -297,10 +472,83 @@
 
     private void EditarSeleccionado()
     {
-        if (_seleccionado is null) return;
+        if (_seleccionado is null || _seleccionado.Estado == EstadoTicket.Cerrado) return;
         _mensaje = null;
         _formulario = TicketFormModel.Desde(_seleccionado);
         _modo = ModoPanel.Editar;
+    }
+
+    // ---- Asignacion de tecnico ----
+    private async Task PedirAsignacionAsync()
+    {
+        if (_seleccionado is null || _seleccionado.Estado == EstadoTicket.Cerrado) return;
+
+        _mensaje = null;
+        var resultado = await Servicio.ListarTecnicosAsync(true);
+        if (!resultado.EsExito)
+        {
+            MostrarResultado(resultado);
+            return;
+        }
+
+        _tecnicosActivos = resultado.Valor!;
+        int? actual = _seleccionado.TecnicoId;
+        var seleccionado = actual.HasValue
+            ? _tecnicosActivos.FirstOrDefault(t => t.Id == actual.Value)
+            : null;
+        _tecnicoAsignar = (seleccionado ?? _tecnicosActivos.FirstOrDefault())?.Id.ToString() ?? string.Empty;
+        _modo = ModoPanel.Asignar;
+    }
+
+    private async Task ConfirmarAsignacionAsync()
+    {
+        if (_seleccionado is null) return;
+
+        if (!int.TryParse(_tecnicoAsignar, out int tecnicoId))
+        {
+            MostrarResultado(Resultado<int>.Invalido(new[] { "Seleccione un técnico activo." }));
+            return;
+        }
+
+        var resultado = await Servicio.AsignarTecnicoAsync(_seleccionado.Id, tecnicoId);
+        MostrarResultado(resultado);
+
+        if (resultado.Tipo == TipoResultado.NoEncontrado)
+        {
+            _seleccionado = null;
+            _modo = ModoPanel.Detalle;
+            await RecargarAsync();
+            return;
+        }
+
+        if (!resultado.EsExito)
+            return;   // el panel queda abierto para corregir la seleccion
+
+        _modo = ModoPanel.Detalle;
+        await RecargarAsync();
+        await CargarSeleccionadoAsync(resultado.Valor);
+    }
+
+    private async Task RetirarAsignacionAsync()
+    {
+        if (_seleccionado is null) return;
+
+        int id = _seleccionado.Id;
+        var resultado = await Servicio.AsignarTecnicoAsync(id, null);
+        MostrarResultado(resultado);
+
+        if (resultado.Tipo == TipoResultado.NoEncontrado)
+        {
+            _seleccionado = null;
+            await RecargarAsync();
+            return;
+        }
+
+        if (!resultado.EsExito)
+            return;
+
+        await RecargarAsync();
+        await CargarSeleccionadoAsync(id);
     }
 
     private void CancelarFormulario() => _modo = ModoPanel.Detalle;
@@ -308,6 +556,14 @@
     // Manejador del evento OnGuardar del formulario.
     private async Task GuardarAsync(TicketFormModel datos)
     {
+        if (_modo == ModoPanel.Editar && (_seleccionado is null || _seleccionado.Estado == EstadoTicket.Cerrado))
+        {
+            _modo = ModoPanel.Detalle;
+            _mensaje = new Mensaje(TipoMensaje.Error, "No se puede editar el ticket.",
+                new[] { "El ticket está cerrado o ya no está seleccionado. Selecciónelo de nuevo." });
+            return;
+        }
+
         Resultado<int> resultado = _modo == ModoPanel.Crear
             ? await Servicio.RegistrarAsync(datos.Titulo, datos.Descripcion, datos.ProyectoId, datos.Prioridad)
             : await Servicio.EditarAsync(_seleccionado!.Id, datos.Titulo, datos.Descripcion, datos.ProyectoId, datos.Prioridad);
@@ -332,6 +588,7 @@
     // ---- Cerrar ----
     private void PedirCierre()
     {
+        if (_seleccionado is null || _seleccionado.Estado == EstadoTicket.Cerrado) return;
         _mensaje = null;
         _notaCierre = string.Empty;
         _modo = ModoPanel.Cerrar;
@@ -410,5 +667,5 @@
     };
 
     private static string ClaseEstado(EstadoTicket estado) =>
-        estado == EstadoTicket.Abierto ? "etiqueta-abierto" : "etiqueta-cerrado";
+        estado == EstadoTicket.Cerrado ? "etiqueta-cerrado" : "etiqueta-abierto";
 }

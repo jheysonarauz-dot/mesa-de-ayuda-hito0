@@ -4,5 +4,6 @@ namespace MesaAyuda.Models;
 public enum EstadoTicket
 {
     Abierto,
+    EnProceso,
     Cerrado
 }

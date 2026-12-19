@@ -189,15 +189,6 @@
     <section class="panel">
         @switch (_modo)
         {
-            case ModoPanel.Crear:
-            case ModoPanel.Editar:
-                <TicketFormulario Modelo="_formulario"
-                                  Proyectos="_proyectos"
-                                  EsEdicion="@(_modo == ModoPanel.Editar)"
-                                  OnGuardar="GuardarAsync"
-                                  OnCancelar="CancelarFormulario" />
-                break;
-
             case ModoPanel.Asignar:
                 <h2>Asignar técnico al ticket #@_seleccionado?.Id</h2>
                 @if (_tecnicosActivos.Count == 0)
@@ -219,7 +210,9 @@
                 }
                 <div class="acciones">
                     <button class="btn btn-primario" @onclick="ConfirmarAsignacionAsync"
-                            disabled="@(_tecnicosActivos.Count == 0)">Guardar asignación</button>
+                            disabled="@(_tecnicosActivos.Count == 0)">
+                        Guardar asignación
+                    </button>
                     <button class="btn" @onclick="CancelarAccion">Cancelar</button>
                 </div>
                 break;
@@ -291,16 +284,24 @@
                     </dl>
                     <div class="acciones">
                         <button class="btn" @onclick="EditarSeleccionado"
-                                disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Editar</button>
+                                disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">
+                            Editar
+                        </button>
                         <button class="btn" @onclick="PedirAsignacionAsync"
-                                disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Asignar / cambiar técnico</button>
+                                disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">
+                            Asignar / cambiar técnico
+                        </button>
                         @if (_seleccionado.TecnicoId.HasValue)
                         {
                             <button class="btn" @onclick="RetirarAsignacionAsync"
-                                    disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Retirar asignación</button>
+                                    disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">
+                                Retirar asignación
+                            </button>
                         }
                         <button class="btn" @onclick="PedirCierre"
-                                disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">Cerrar ticket</button>
+                                disabled="@(_seleccionado.Estado == EstadoTicket.Cerrado)">
+                            Cerrar ticket
+                        </button>
                         <button class="btn btn-peligro" @onclick="PedirEliminar">Eliminar</button>
                     </div>
                     @if (_seleccionado.Estado == EstadoTicket.Cerrado)
@@ -316,6 +317,24 @@
         }
     </section>
 </div>
+
+@if (MostrarModalTicket)
+{
+    <div class="lg-backdrop" @onclick="CancelarFormulario" role="dialog" aria-modal="true">
+        <div class="lg-modal" @onclick:stopPropagation="true">
+            <div class="lg-modal-header">
+                <h2>@TituloModalTicket</h2>
+                <button type="button" class="lg-modal-close" @onclick="CancelarFormulario" aria-label="Cerrar">×</button>
+            </div>
+
+            <TicketFormulario Modelo="_formulario"
+                              Proyectos="_proyectos"
+                              EsEdicion="@EsEdicionTicket"
+                              OnGuardar="GuardarAsync"
+                              OnCancelar="CancelarFormulario" />
+        </div>
+    </div>
+}
 
 @code {
     private enum ModoPanel { Detalle, Crear, Editar, Asignar, Cerrar, ConfirmarEliminar }
@@ -345,6 +364,9 @@
         _filtroEstado != string.Empty || _filtroProyecto != 0 || _filtroTecnico != string.Empty;
     private int PendientesResolucion => _conteo.Abiertos + _conteo.EnProceso;
     private int Concluidos => _conteo.Cerrados;
+    private bool EsEdicionTicket => _modo == ModoPanel.Editar;
+    private bool MostrarModalTicket => _modo == ModoPanel.Crear || _modo == ModoPanel.Editar;
+    private string TituloModalTicket => EsEdicionTicket ? $"Editar ticket #{_seleccionado?.Id}" : "Nuevo ticket";
 
     private EstadoTicket? EstadoFiltro => _filtroEstado switch
     {

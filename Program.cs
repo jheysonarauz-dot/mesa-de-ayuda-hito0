@@ -17,6 +17,7 @@ builder.Services.AddScoped<ITecnicoRepositorio, TecnicoRepositorioMySql>();
 builder.Services.AddScoped<TecnicoServicio>();
 
 builder.Services.AddScoped<IReporteRepositorio, ReporteRepositorioMySql>();
+builder.Services.AddScoped<ReporteServicio>();
 
 var app = builder.Build();
 
